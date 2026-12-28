@@ -2642,6 +2642,8 @@ async def create_transfer_counterpart(
     user_id: uuid.UUID,
     transaction_id: uuid.UUID,
     to_account_id: uuid.UUID,
+    *,
+    counterpart_external_id: str | None = None,
 ) -> tuple[Transaction, Transaction]:
     """Mark an existing transaction as a transfer by auto-creating its
     counterpart in another account.
@@ -2680,6 +2682,18 @@ async def create_transfer_counterpart(
     if not to_account:
         raise ValueError("Destination account not found")
 
+    if counterpart_external_id is not None:
+        from app.models.account_connection_link import AccountConnectionLink
+
+        if to_account.connection_id is not None or await session.scalar(
+            select(AccountConnectionLink.id).where(
+                AccountConnectionLink.workspace_id == workspace_id,
+                AccountConnectionLink.account_id == to_account_id,
+                AccountConnectionLink.status == "active",
+            ).limit(1)
+        ):
+            raise ValueError("Counterpart external ID requires a manual destination account")
+
     opposing_type = "credit" if anchor.type == "debit" else "debit"
 
     # Convert the amount when the destination account uses another currency.
@@ -2694,6 +2708,7 @@ async def create_transfer_counterpart(
     transfer_pair_id = uuid.uuid4()
 
     counterpart_tx = Transaction(
+        external_id=counterpart_external_id,
         user_id=user_id,
         workspace_id=workspace_id,
         account_id=to_account_id,

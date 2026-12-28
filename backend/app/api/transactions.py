@@ -693,7 +693,8 @@ async def create_counterpart(
     another (typically manual) account."""
     try:
         debit_tx, credit_tx = await transaction_service.create_transfer_counterpart(
-            session, ctx.workspace.id, ctx.user_id, transaction_id, data.to_account_id
+            session, ctx.workspace.id, ctx.user_id, transaction_id, data.to_account_id,
+            counterpart_external_id=data.counterpart_external_id,
         )
         debit_full = await transaction_service.get_transaction(session, debit_tx.id, ctx.workspace.id)
         credit_full = await transaction_service.get_transaction(session, credit_tx.id, ctx.workspace.id)

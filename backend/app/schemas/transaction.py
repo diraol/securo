@@ -520,6 +520,14 @@ class CreateCounterpartRequest(BaseModel):
     another account. Used when the counterpart account is manual, so no
     matching transaction exists to link against."""
     to_account_id: uuid.UUID
+    counterpart_external_id: str | None = Field(default=None, max_length=255)
+
+    @field_validator("counterpart_external_id")
+    @classmethod
+    def validate_reference(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("Counterpart external ID cannot be blank")
+        return value
 
 
 class BulkTagsRequest(BaseModel):

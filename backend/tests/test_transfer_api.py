@@ -1408,3 +1408,36 @@ async def test_get_transfer_pair_404_for_unknown_transaction(client: AsyncClient
         f"/api/transactions/{uuid.uuid4()}/transfer-pair", headers=auth_headers
     )
     assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("direction", ["credit", "debit"])
+async def test_counterpart_reference(client, auth_headers, test_account, second_account,
+                                     session, test_workspace, direction):
+    from app.models.account_connection_link import AccountConnectionLink
+
+    anchor = await _create_manual_tx(
+        client, auth_headers, test_account.id, type=direction, amount=31, description="Transfer"
+    )
+    url = f"/api/transactions/{anchor['id']}/create-counterpart"
+    data = {"to_account_id": str(second_account.id)}
+    for ref in (" ", "", "x" * 256):
+        response = await client.post(url, headers=auth_headers, json={**data, "counterpart_external_id": ref})
+        assert response.status_code == 422
+    data["counterpart_external_id"] = " 007 "
+    assert (await client.post(url, headers=auth_headers, json=data)).status_code == 400
+    link = AccountConnectionLink(workspace_id=test_workspace.id, account_id=second_account.id,
+                                 connection_id=second_account.connection_id, external_id="feed", status="active")
+    second_account.connection_id = None
+    second_account.workspace_id = test_workspace.id
+    session.add(link)
+    await session.commit()
+    assert (await client.post(url, headers=auth_headers, json=data)).status_code == 400
+    link.status = "inactive"
+    await session.commit()
+    response = await client.post(url, headers=auth_headers, json=data)
+    assert response.status_code == 201, response.text
+    pair = response.json()
+    assert pair[direction]["external_id"] == anchor["external_id"]
+    assert pair["credit" if direction == "debit" else "debit"]["external_id"] == " 007 "
+    assert (await client.post(url, headers=auth_headers, json=data)).status_code == 400
