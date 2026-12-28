@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from sqlalchemy import delete, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
@@ -55,6 +56,10 @@ from app.services.rule_engine import (
     compile_rule_regex,
     evaluate_conditions,
 )
+
+
+class ReferenceConflict(Exception):
+    pass
 
 
 class DuplicateRuleError(Exception):
@@ -576,12 +581,14 @@ async def ensure_default_categories(
     return len(missing_keys)
 
 
-async def get_rules(session: AsyncSession, workspace_id: uuid.UUID) -> list[Rule]:
-    result = await session.execute(
-        select(Rule)
-        .where(Rule.workspace_id == workspace_id)
-        .order_by(Rule.priority, Rule.id)
-    )
+async def get_rules(session: AsyncSession, workspace_id: uuid.UUID, *,
+                    external_source: str | None = None, external_id: str | None = None) -> list[Rule]:
+    query = select(Rule).where(Rule.workspace_id == workspace_id)
+    if external_source is not None:
+        query = query.where(Rule.external_source == external_source)
+    if external_id is not None:
+        query = query.where(Rule.external_id == external_id)
+    result = await session.execute(query.order_by(Rule.priority, Rule.id))
     return list(result.scalars().all())
 
 
@@ -878,6 +885,8 @@ async def create_rule(
         user_id=user_id,
         workspace_id=workspace_id,
         name=data.name,
+        external_source=data.external_source,
+        external_id=data.external_id,
         conditions_op=data.conditions_op,
         conditions=_normalize_category_condition_uuids([c.model_dump() for c in data.conditions]),
         actions=[a.model_dump() for a in data.actions],
@@ -885,7 +894,15 @@ async def create_rule(
         is_active=data.is_active,
     )
     session.add(rule)
-    await session.commit()
+    try:
+        await session.commit()
+    except IntegrityError as exc:
+        await session.rollback()
+        cause = getattr(exc.orig, "__cause__", None)
+        if (getattr(cause, "constraint_name", None) == "uq_rule_reference"
+                or "UNIQUE constraint failed: rules.workspace_id, rules.external_source, rules.external_id" in str(exc.orig)):
+            raise ReferenceConflict from exc
+        raise
     await session.refresh(rule)
     return rule
 
@@ -904,7 +921,7 @@ async def update_rule(
 
     update_data = data.model_dump(
         exclude_unset=True,
-        exclude={"apply_to_existing", "overwrite_existing_categories"},
+        exclude={"apply_to_existing", "overwrite_existing_categories", "external_source", "external_id"},
     )
 
     if "name" in update_data and update_data["name"] != rule.name:

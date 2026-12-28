@@ -82,10 +82,15 @@ def _rule_match_definition_changed(rule: RuleRead, data: RuleUpdate) -> bool:
 
 @router.get("", response_model=list[RuleRead])
 async def list_rules(
+    external_source: str | None = None,
+    external_id: str | None = None,
     ctx: WorkspaceContext = Depends(current_workspace),
     session: AsyncSession = Depends(get_async_session),
 ):
-    return await rule_service.get_rules(session, ctx.workspace.id)
+    if external_id is not None and external_source is None:
+        raise HTTPException(422, "external_id requires external_source")
+    return await rule_service.get_rules(session, ctx.workspace.id,
+                                        external_source=external_source, external_id=external_id)
 
 
 @router.get("/provider-categories", response_model=list[str])
@@ -125,6 +130,8 @@ async def create_rule(
     _require_assets_for_links(ctx, data.actions)
     try:
         rule = await rule_service.create_rule(session, ctx.workspace.id, ctx.user_id, data)
+    except rule_service.ReferenceConflict:
+        raise HTTPException(409, "rule_external_reference_conflict")
     except DuplicateRuleError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -225,6 +232,9 @@ async def update_rule(
     current_rule = await rule_service.get_rule(session, rule_id, ctx.workspace.id)
     if not current_rule:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rule not found")
+    for field in ("external_source", "external_id"):
+        if field in data.model_fields_set and getattr(data, field) != getattr(current_rule, field):
+            raise HTTPException(422, "External rule references cannot be changed")
     # Only switching one off links nothing, now or later.
     if data.is_active is not False or data.model_fields_set - {"is_active", "apply_to_existing"}:
         _require_assets_for_links(ctx, data.actions or [], current_rule.actions or [])

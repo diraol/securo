@@ -1,7 +1,7 @@
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, ForeignKey, Index, Integer, JSON, String
+from sqlalchemy import Boolean, CheckConstraint, UniqueConstraint, ForeignKey, Index, Integer, JSON, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -14,7 +14,12 @@ if TYPE_CHECKING:
 
 class Rule(Base, PluginOrigin):
     __tablename__ = "rules"
-    __table_args__ = (Index("ix_rules_workspace_source", "workspace_id", "source"),)
+    __table_args__ = (Index("ix_rules_workspace_source", "workspace_id", "source"),
+        UniqueConstraint("workspace_id", "external_source", "external_id", name="uq_rule_reference"),
+        CheckConstraint("(external_source IS NULL) = (external_id IS NULL)", name="ck_rule_reference"),
+    )
+    external_source: Mapped[str | None] = mapped_column(String(100))
+    external_id: Mapped[str | None] = mapped_column(String(255))
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))

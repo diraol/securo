@@ -4,7 +4,7 @@ import uuid
 from decimal import Decimal
 from typing import Any, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.asset_income import CashBasis, IncomeType, TransactionAssetLink
 from app.schemas.transaction_split import TransactionSplitInput
@@ -109,7 +109,21 @@ class RuleAssetLink(BaseModel):
     withholding_rate: Optional[Decimal] = Field(default=None, gt=0, lt=100, decimal_places=6)
 
 
-class RuleCreate(BaseModel):
+class RuleReference(BaseModel):
+    external_source: str | None = Field(default=None, max_length=100)
+    external_id: str | None = Field(default=None, max_length=255)
+
+    @model_validator(mode="after")
+    def validate_reference(self):
+        if (self.external_source is None) != (self.external_id is None):
+            raise ValueError("Supply both external_source and external_id")
+        for value in (self.external_source, self.external_id):
+            if value is not None and (not value or value != value.strip()):
+                raise ValueError("Invalid external reference")
+        return self
+
+
+class RuleCreate(RuleReference):
     name: str
     conditions_op: str = "and"
     conditions: list[RuleConditionNode]
@@ -120,7 +134,7 @@ class RuleCreate(BaseModel):
     overwrite_existing_categories: bool = False
 
 
-class RuleUpdate(BaseModel):
+class RuleUpdate(RuleReference):
     name: Optional[str] = None
     conditions_op: Optional[str] = None
     conditions: Optional[list[RuleConditionNode]] = None
@@ -132,6 +146,8 @@ class RuleUpdate(BaseModel):
 
 
 class RuleRead(BaseModel):
+    external_source: str | None = None
+    external_id: str | None = None
     id: uuid.UUID
     user_id: uuid.UUID
     name: str
