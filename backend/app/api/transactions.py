@@ -707,6 +707,8 @@ async def create_counterpart(
             credit=await _read_in_viewer_currency(session, ctx, credit_full),
             transfer_pair_id=debit_tx.transfer_pair_id,
         )
+    except transaction_service.CounterpartDestinationBusy as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except IncomeLinkError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=e.detail(ctx.token_grants("assets:read"))

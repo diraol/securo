@@ -27,6 +27,7 @@ from sqlalchemy import (
     union_all,
     update,
 )
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import set_committed_value
@@ -2034,7 +2035,8 @@ async def get_transaction(
         )
     )
     if for_update:
-        query = query.with_for_update(of=Transaction)
+        # A preloaded object may predate the lock wait and miss a new pair.
+        query = query.with_for_update(of=Transaction).execution_options(populate_existing=True)
     result = await session.execute(query)
     transaction = result.scalar_one_or_none()
     if transaction:
@@ -2636,6 +2638,10 @@ async def link_existing_as_transfer(
     return debit_tx, credit_tx
 
 
+class CounterpartDestinationBusy(Exception):
+    """A concurrent writer holds a destination or feed lock."""
+
+
 async def _lock_manual_destination(
     session: AsyncSession, workspace_id: uuid.UUID, account_id: uuid.UUID,
 ) -> Account | None:
@@ -2645,18 +2651,26 @@ async def _lock_manual_destination(
         AccountConnectionLink.workspace_id == workspace_id,
         AccountConnectionLink.account_id == account_id,
     )
-    await session.execute(links.order_by(AccountConnectionLink.id).with_for_update())
-    account = await session.scalar(
-        select(Account)
-        .where(Account.id == account_id, Account.workspace_id == workspace_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
+    # A normal create can hold a foreign key lock on the destination while
+    # transfer detection waits for our anchor. Fail fast to break that cycle.
+    try:
+        await session.execute(links.order_by(AccountConnectionLink.id).with_for_update(nowait=True))
+        account = await session.scalar(
+            select(Account)
+            .where(Account.id == account_id, Account.workspace_id == workspace_id)
+            .with_for_update(nowait=True)
+            .execution_options(populate_existing=True)
+        )
+    except DBAPIError as exc:
+        if getattr(exc.orig, "sqlstate", None) != "55P03":
+            raise
+        await session.rollback()
+        raise CounterpartDestinationBusy("Destination account is busy. Try again in a moment.") from exc
     if account is None:
         return None
 
     # A new link's foreign key takes a key-share lock on the account. Recheck
-    # after locking the account to see inserts that committed while we waited.
+    # after locking the account to see inserts committed between the queries.
     active_link = links.where(AccountConnectionLink.status == "active").limit(1)
     if account.connection_id is not None or await session.scalar(active_link):
         raise ValueError("Counterpart external ID requires a manual destination account")

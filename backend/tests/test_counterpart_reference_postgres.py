@@ -2,7 +2,6 @@ import asyncio
 
 import pytest
 from sqlalchemy import func, select, text
-from sqlalchemy.exc import DBAPIError
 
 from app.models.account import Account
 from app.models.account_connection_link import AccountConnectionLink
@@ -83,16 +82,14 @@ async def test_feed_attachment_race(postgres_sessions, session, transfer_setup, 
         account.connection_id = test_connection.id
     await session.flush()
 
-    # Keep the attachment uncommitted. The counterpart must wait, then
-    # observe the committed feed rather than relying on a stale snapshot.
+    # The counterpart must fail fast while the attachment is in flight.
     async with postgres_sessions() as db:
-        await db.execute(text("SET LOCAL lock_timeout = '250ms'"))
-        with pytest.raises(DBAPIError) as exc:
+        await db.execute(text("SET LOCAL lock_timeout = '2s'"))
+        with pytest.raises(transaction_service.CounterpartDestinationBusy):
             await transaction_service.create_transfer_counterpart(
                 db, *transfer_setup, counterpart_external_id="incoming"
             )
-        assert getattr(exc.value.orig, "sqlstate", None) == "55P03"
-        await db.rollback()
+        assert not db.in_transaction()
 
     await session.commit()
     async with postgres_sessions() as db:
@@ -104,3 +101,77 @@ async def test_feed_attachment_race(postgres_sessions, session, transfer_setup, 
     assert await session.scalar(
         select(Transaction.transfer_pair_id).where(Transaction.id == anchor_id)
     ) is None
+
+
+async def test_preloaded_anchor_sees_committed_pair(postgres_sessions, session, transfer_setup):
+    ws, _, anchor_id, _ = transfer_setup
+    anchor = await transaction_service.get_transaction(session, anchor_id, ws)
+    assert anchor is not None and anchor.transfer_pair_id is None
+    async with postgres_sessions() as db:
+        _, credit = await transaction_service.create_transfer_counterpart(
+            db, *transfer_setup, counterpart_external_id="incoming"
+        )
+    with pytest.raises(ValueError, match="already part"):
+        await transaction_service.create_transfer_counterpart(
+            session, *transfer_setup, counterpart_external_id="retry"
+        )
+    assert anchor.transfer_pair_id == credit.transfer_pair_id
+    assert await session.scalar(select(func.count()).select_from(Transaction)) == 2
+
+
+async def test_destination_fk_lock_releases_anchor(postgres_sessions, session, transfer_setup):
+    ws, user_id, anchor_id, destination_id = transfer_setup
+    anchor = await session.get(Transaction, anchor_id)
+    assert anchor is not None
+    # Pause an ordinary create after its insert and before transfer detection.
+    session.add(Transaction(
+        workspace_id=ws, user_id=user_id, account_id=destination_id,
+        description="Incoming", type="credit", source="manual",
+        amount=anchor.amount, currency=anchor.currency, date=anchor.date, effective_date=anchor.date,
+    ))
+    await session.flush()
+    async with postgres_sessions() as db:
+        await db.execute(text("SET LOCAL lock_timeout = '2s'"))
+        with pytest.raises(transaction_service.CounterpartDestinationBusy):
+            await transaction_service.create_transfer_counterpart(
+                db, *transfer_setup, counterpart_external_id="incoming"
+            )
+        # The caller can now lock the anchor without waiting for a retry.
+        await session.execute(
+            select(Transaction.id).where(Transaction.id == anchor_id).with_for_update(nowait=True)
+        )
+        assert not db.in_transaction()
+    await session.rollback()
+    assert await session.scalar(select(func.count()).select_from(Transaction)) == 1
+
+
+async def test_reciprocal_counterparts(postgres_sessions, session, transfer_setup, test_account):
+    ws, user_id, anchor_id, destination_id = transfer_setup
+    test_account.connection_id = None
+    test_account.workspace_id = ws
+    other = await transaction_service.create_transaction(
+        session, ws, user_id,
+        TransactionCreate.model_validate({
+            "account_id": destination_id, "description": "Other", "type": "debit",
+            "date": "2026-01-03", "amount": "19.00", "external_id": "other",
+        }),
+    )
+
+    async def pair(tx_id, account_id, ref):
+        async with postgres_sessions() as db:
+            await db.execute(text("SET LOCAL lock_timeout = '2s'"))
+            await transaction_service.create_transfer_counterpart(
+                db, ws, user_id, tx_id, account_id, counterpart_external_id=ref
+            )
+
+    await asyncio.gather(
+        pair(anchor_id, destination_id, "first"),
+        pair(other.id, test_account.id, "second"),
+    )
+    rows = (await session.execute(
+        select(Transaction.external_id, Transaction.transfer_pair_id)
+    )).all()
+    ids = dict(rows)
+    assert ids["out"] == ids["first"]
+    assert ids["other"] == ids["second"]
+    assert ids["first"] != ids["second"]
