@@ -26,6 +26,24 @@ def _purchase(account_id):
 
 
 @pytest.mark.asyncio
+async def test_invalid_or_repeated_key_rejected_before_create(client, auth_headers, test_account, session):
+    purchase = _purchase(test_account.id)
+    for keys in ([""], ["a b"], ["a\tb"], ["a,b"], ["a\x7f"], ["x" * 256], ["a", "b"], ["a", "a"]):
+        response = await client.post(
+            "/api/transactions",
+            headers=[*auth_headers.items(), *(("Idempotency-Key", key) for key in keys)],
+            json=purchase,
+        )
+        assert response.status_code == 422, response.text
+    assert await session.scalar(select(Transaction.id)) is None
+    assert await session.scalar(select(TransactionCreateReceipt)) is None
+    response = await client.post(
+        "/api/transactions", headers={**auth_headers, "Idempotency-Key": "-" * 255}, json=purchase
+    )
+    assert response.status_code == 201
+
+
+@pytest.mark.asyncio
 async def test_busy_key_exposes_retry_headers(client, auth_headers, test_account, monkeypatch):
     monkeypatch.setattr(transaction_retry, "claim", AsyncMock(side_effect=transaction_retry.KeyBusy))
     response = await client.post(

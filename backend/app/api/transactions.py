@@ -5,7 +5,7 @@ from decimal import Decimal
 from datetime import date
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -793,18 +793,22 @@ async def create_installment_series(
 )
 async def create_transaction(
     data: TransactionCreate,
+    request: Request,
     response: Response,
     ctx: WorkspaceContext = Depends(current_writable_workspace),
     session: AsyncSession = Depends(get_async_session),
     idempotency_key: str | None = Header(
-        default=None, min_length=1, max_length=255, pattern=r"^\S+$",
-        description="Shared by editors of this workspace for 24 hours after creation. "
+        default=None, min_length=1, max_length=255, pattern=r"^[\x21-\x2b\x2d-\x7e]+$",
+        description="One key of visible ASCII characters excluding commas. "
+        "Shared by editors of this workspace for 24 hours after creation. "
         "A replay returns the current row. Restoring transactions resets retry protection.",
     ),
 ):
     try:
         receipt = None
         if idempotency_key is not None:
+            if len(request.headers.getlist("Idempotency-Key")) != 1:
+                raise HTTPException(422, "Supply a single Idempotency-Key header")
             receipt = await transaction_retry.claim(session, ctx.workspace.id, idempotency_key, data)
         if receipt is not None and receipt.transaction_id is not None:
             transaction_id = receipt.transaction_id

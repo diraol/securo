@@ -67,13 +67,13 @@ from app.models.reconciliation import (
 from app.models.recurring_transaction import RecurringTransaction
 from app.models.recurring_transaction_category_line import RecurringTransactionCategoryLine
 from app.models.rule import Rule
-from app.models.transaction import Transaction, TransactionCreateReceipt
+from app.models.transaction import Transaction
 from app.models.transaction_attachment import TransactionAttachment
 from app.models.transaction_category_line import TransactionCategoryLine
 from app.models.transaction_split import TransactionSplit
 from app.models.workspace import Workspace, WorkspaceMember, WorkspaceTaxId
 from app.providers import get_storage_provider
-from app.services import invoice_logo_service, rule_service, workspace_service
+from app.services import invoice_logo_service, rule_service, transaction_retry, workspace_service
 from app.services.attachment_service import sanitize_filename
 from app.services.category_defaults import (
     CATEGORY_TO_GROUP,
@@ -2126,11 +2126,7 @@ async def restore_backup_bytes(
                 # A data restore replaces the ledger. Keep the receipts when
                 # the archive leaves the workspace's transactions in place.
                 if "transactions" in names:
-                    await session.execute(
-                        delete(TransactionCreateReceipt).where(
-                            TransactionCreateReceipt.workspace_id == target_workspace.id
-                        )
-                    )
+                    await transaction_retry.reset_for_restore(session, target_workspace.id)
                 # A backup from before migration 169 with no transactions in it
                 # says nothing of the credits the workspace keeps: the flag its
                 # categories have now does.
