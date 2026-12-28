@@ -53,6 +53,7 @@ from app.models.reimbursement_allocation import ReimbursementAllocation
 from app.models.transaction_attachment import TransactionAttachment
 from app.models.account import Account, account_shown_name
 from app.models.account_card import AccountCard
+from app.models.account_connection_link import AccountConnectionLink
 from app.models.bank_connection import BankConnection
 from app.models.category import Category
 from app.models.group import Group, GroupMember
@@ -2635,6 +2636,33 @@ async def link_existing_as_transfer(
     return debit_tx, credit_tx
 
 
+async def _lock_manual_destination(
+    session: AsyncSession, workspace_id: uuid.UUID, account_id: uuid.UUID,
+) -> Account | None:
+    # Follow feed confirmation's link-before-account order. Lock pending links
+    # too, since a concurrent confirmation can turn one into an active feed.
+    links = select(AccountConnectionLink.id).where(
+        AccountConnectionLink.workspace_id == workspace_id,
+        AccountConnectionLink.account_id == account_id,
+    )
+    await session.execute(links.order_by(AccountConnectionLink.id).with_for_update())
+    account = await session.scalar(
+        select(Account)
+        .where(Account.id == account_id, Account.workspace_id == workspace_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if account is None:
+        return None
+
+    # A new link's foreign key takes a key-share lock on the account. Recheck
+    # after locking the account to see inserts that committed while we waited.
+    active_link = links.where(AccountConnectionLink.status == "active").limit(1)
+    if account.connection_id is not None or await session.scalar(active_link):
+        raise ValueError("Counterpart external ID requires a manual destination account")
+    return account
+
+
 @_rates_with_the_write
 async def create_transfer_counterpart(
     session: AsyncSession,
@@ -2667,32 +2695,12 @@ async def create_transfer_counterpart(
     await reimbursement_service.ensure_can_be_transfer(session, anchor.id)
     await asset_income_service.ensure_can_be_transfer(session, anchor.id)
 
-    to_result = await session.execute(
-        select(Account)
-        .outerjoin(BankConnection)
-        .where(
-            Account.id == to_account_id,
-            or_(
-                Account.workspace_id == workspace_id,
-                BankConnection.workspace_id == workspace_id,
-            ),
-        )
-    )
-    to_account = to_result.scalar_one_or_none()
+    if counterpart_external_id is not None:
+        to_account = await _lock_manual_destination(session, workspace_id, to_account_id)
+    else:
+        to_account = await get_account(session, to_account_id, workspace_id)
     if not to_account:
         raise ValueError("Destination account not found")
-
-    if counterpart_external_id is not None:
-        from app.models.account_connection_link import AccountConnectionLink
-
-        if to_account.connection_id is not None or await session.scalar(
-            select(AccountConnectionLink.id).where(
-                AccountConnectionLink.workspace_id == workspace_id,
-                AccountConnectionLink.account_id == to_account_id,
-                AccountConnectionLink.status == "active",
-            ).limit(1)
-        ):
-            raise ValueError("Counterpart external ID requires a manual destination account")
 
     opposing_type = "credit" if anchor.type == "debit" else "debit"
 

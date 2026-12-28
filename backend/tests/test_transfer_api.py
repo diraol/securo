@@ -5,12 +5,17 @@ from decimal import Decimal
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
+from app.models.account_connection_link import AccountConnectionLink
+from app.models.fx_rate import FxRate
 from app.models.bank_connection import BankConnection
 from app.models.transaction import Transaction
 from app.models.user import User
+from app.models.workspace import Workspace
+from app.services import transaction_service
 
 
 @pytest_asyncio.fixture
@@ -688,6 +693,7 @@ async def _create_manual_tx(
     amount: float,
     description: str,
     tx_date: str | None = None,
+    external_id: str | None = None,
 ) -> dict:
     response = await client.post(
         "/api/transactions",
@@ -697,6 +703,7 @@ async def _create_manual_tx(
             "amount": amount,
             "type": type,
             "date": tx_date or date.today().isoformat(),
+            "external_id": external_id,
         },
         headers=auth_headers,
     )
@@ -1084,6 +1091,7 @@ async def test_create_counterpart_from_debit(
     assert data["credit"]["account_id"] == str(second_account.id)
     assert data["credit"]["type"] == "credit"
     assert data["credit"]["source"] == "transfer"
+    assert data["credit"]["external_id"] is None
     assert float(data["credit"]["amount"]) == 200.00
     assert data["credit"]["description"] == "Sent from checking"
 
@@ -1104,12 +1112,13 @@ async def test_create_counterpart_from_credit(
 
     response = await client.post(
         f"/api/transactions/{anchor['id']}/create-counterpart",
-        json={"to_account_id": str(second_account.id)},
+        json={"to_account_id": str(second_account.id), "counterpart_external_id": None},
         headers=auth_headers,
     )
     assert response.status_code == 201
     data = response.json()
 
+    assert data["debit"]["external_id"] is None
     assert data["credit"]["id"] == anchor["id"]
     assert data["debit"]["id"] != anchor["id"]
     assert data["debit"]["account_id"] == str(second_account.id)
@@ -1414,30 +1423,119 @@ async def test_get_transfer_pair_404_for_unknown_transaction(client: AsyncClient
 @pytest.mark.parametrize("direction", ["credit", "debit"])
 async def test_counterpart_reference(client, auth_headers, test_account, second_account,
                                      session, test_workspace, direction):
-    from app.models.account_connection_link import AccountConnectionLink
-
     anchor = await _create_manual_tx(
-        client, auth_headers, test_account.id, type=direction, amount=31, description="Transfer"
+        client, auth_headers, test_account.id, type=direction, amount=31,
+        description="Transfer", external_id="original",
     )
     url = f"/api/transactions/{anchor['id']}/create-counterpart"
     data = {"to_account_id": str(second_account.id)}
-    for ref in (" ", "", "x" * 256):
-        response = await client.post(url, headers=auth_headers, json={**data, "counterpart_external_id": ref})
+    for ref in (" \t", "", "x" * 256, 123):
+        response = await client.post(
+            url, headers=auth_headers, json={**data, "counterpart_external_id": ref}
+        )
         assert response.status_code == 422
+
     data["counterpart_external_id"] = " 007 "
     assert (await client.post(url, headers=auth_headers, json=data)).status_code == 400
-    link = AccountConnectionLink(workspace_id=test_workspace.id, account_id=second_account.id,
-                                 connection_id=second_account.connection_id, external_id="feed", status="active")
+    link = AccountConnectionLink(
+        workspace_id=test_workspace.id, account_id=second_account.id,
+        connection_id=second_account.connection_id, external_id="feed", status="active",
+    )
     second_account.connection_id = None
     second_account.workspace_id = test_workspace.id
     session.add(link)
     await session.commit()
     assert (await client.post(url, headers=auth_headers, json=data)).status_code == 400
-    link.status = "inactive"
+
+    link.status = "pending"
     await session.commit()
     response = await client.post(url, headers=auth_headers, json=data)
     assert response.status_code == 201, response.text
     pair = response.json()
-    assert pair[direction]["external_id"] == anchor["external_id"]
-    assert pair["credit" if direction == "debit" else "debit"]["external_id"] == " 007 "
+    assert pair[direction]["external_id"] == "original"
+    other = "credit" if direction == "debit" else "debit"
+    assert pair[other]["external_id"] == " 007 "
     assert (await client.post(url, headers=auth_headers, json=data)).status_code == 400
+    read = await client.get(f"/api/transactions/{anchor['id']}/transfer-pair", headers=auth_headers)
+    assert read.status_code == 200
+    assert read.json()["id"] == pair[other]["id"]
+    assert read.json()["external_id"] == " 007 "
+
+
+@pytest.mark.asyncio
+async def test_counterpart_reference_fx_and_reuse(client, auth_headers, session, test_account, usd_account):
+    usd_account.connection_id = None
+    usd_account.workspace_id = test_account.workspace_id
+    session.add(FxRate(base_currency="USD", quote_currency="BRL", date=date(2025, 1, 2),
+                       rate=Decimal("5"), source="test"))
+    await session.commit()
+    pairs = []
+    for description in ("First", "Second"):
+        anchor = await _create_manual_tx(
+            client, auth_headers, test_account.id, type="debit", amount=125,
+            description=description, tx_date="2025-01-02",
+        )
+        response = await client.post(
+            f"/api/transactions/{anchor['id']}/create-counterpart",
+            headers=auth_headers,
+            json={"to_account_id": str(usd_account.id), "counterpart_external_id": "é" * 255},
+        )
+        assert response.status_code == 201, response.text
+        pair = response.json()
+        assert pair["debit"]["id"] == anchor["id"]
+        assert pair["credit"]["external_id"] == "é" * 255
+        assert pair["credit"]["currency"] == "USD"
+        assert Decimal(pair["credit"]["amount"]) == Decimal("25")
+        assert pair["credit"]["amount_primary"] == pair["debit"]["amount_primary"]
+        pairs.append(pair)
+    assert pairs[0]["transfer_pair_id"] != pairs[1]["transfer_pair_id"]
+    assert pairs[0]["credit"]["id"] != pairs[1]["credit"]["id"]
+
+
+@pytest.mark.asyncio
+async def test_counterpart_reference_access(client, auth_headers, viewer_auth_headers, session,
+                                            test_account, second_account):
+    other = Workspace(name="Other")
+    session.add(other)
+    await session.flush()
+    second_account.workspace_id = other.id
+    second_account.connection_id = None
+    await session.commit()
+    anchor = await _create_manual_tx(
+        client, auth_headers, test_account.id, type="debit", amount=31, description="Transfer"
+    )
+    url = f"/api/transactions/{anchor['id']}/create-counterpart"
+    body = {"to_account_id": str(second_account.id), "counterpart_external_id": "in"}
+    response = await client.post(url, headers=auth_headers, json=body)
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Destination account not found"
+    response = await client.post(url, headers=viewer_auth_headers, json=body)
+    assert response.status_code == 403
+    second_account.workspace_id = test_account.workspace_id
+    await session.commit()
+    assert (await client.post(url, headers=auth_headers, json=body)).status_code == 201
+
+
+@pytest.mark.asyncio
+async def test_counterpart_reference_rollback(client, auth_headers, session, test_account,
+                                              second_account, monkeypatch):
+    second_account.workspace_id = test_account.workspace_id
+    second_account.connection_id = None
+    await session.commit()
+    anchor = await _create_manual_tx(
+        client, auth_headers, test_account.id, type="debit", amount=31, description="Transfer"
+    )
+
+    async def fail_after_flush(*args, **kwargs):
+        raise ValueError("Stamp failed")
+
+    monkeypatch.setattr(transaction_service, "stamp_primary_amount", fail_after_flush)
+    response = await client.post(
+        f"/api/transactions/{anchor['id']}/create-counterpart", headers=auth_headers,
+        json={"to_account_id": str(second_account.id), "counterpart_external_id": "in"},
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Stamp failed"
+    rows = (await session.scalars(select(Transaction))).all()
+    assert len(rows) == 1
+    assert rows[0].transfer_pair_id is None

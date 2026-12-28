@@ -520,7 +520,9 @@ class CreateCounterpartRequest(BaseModel):
     another account. Used when the counterpart account is manual, so no
     matching transaction exists to link against."""
     to_account_id: uuid.UUID
-    counterpart_external_id: str | None = Field(default=None, max_length=255)
+    counterpart_external_id: str | None = Field(
+        default=None, max_length=255, description="External ID for the new leg on a manual account."
+    )
 
     @field_validator("counterpart_external_id")
     @classmethod
