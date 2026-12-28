@@ -48,6 +48,8 @@ from app.core.shared_scope import (
     viewer_member_predicate,
 )
 from app.models.transaction import USER_EDITED_KEY, Transaction, mark_payee_removed
+from app.models.transaction import TransactionCreateReceipt
+from app.services import transaction_retry
 from app.models.transaction_category_line import TransactionCategoryLine
 from app.models.reimbursement_allocation import ReimbursementAllocation
 from app.models.transaction_attachment import TransactionAttachment
@@ -2054,6 +2056,8 @@ async def create_transaction(
     workspace_id: uuid.UUID,
     user_id: uuid.UUID,
     data: TransactionCreate,
+    *,
+    receipt: TransactionCreateReceipt | None = None,
 ) -> Transaction:
     # Verify account belongs to the workspace
     account_result = await session.execute(
@@ -2162,6 +2166,8 @@ async def create_transaction(
         await share_by_rule(session, transaction)
     await rule_asset_links.link_rows(session, [transaction])
 
+    if receipt is not None:
+        transaction_retry.finish(session, receipt, transaction.id)
     await session.commit()
     await session.refresh(transaction, ["category", "splits", "category_lines"])
     return transaction

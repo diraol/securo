@@ -5,7 +5,8 @@ from decimal import Decimal
 from datetime import date
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from app.services import transaction_retry
+from fastapi import Header, Response, APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -784,15 +785,32 @@ async def create_installment_series(
 @router.post("", response_model=TransactionRead, status_code=status.HTTP_201_CREATED)
 async def create_transaction(
     data: TransactionCreate,
+    response: Response,
     ctx: WorkspaceContext = Depends(current_writable_workspace),
     session: AsyncSession = Depends(get_async_session),
+    idempotency_key: str | None = Header(default=None, min_length=1, max_length=255, pattern=r"^\S+$"),
 ):
     try:
-        transaction = await transaction_service.create_transaction(
-            session, ctx.workspace.id, ctx.user_id, data
-        )
-        full_tx = await transaction_service.get_transaction(session, transaction.id, ctx.workspace.id)
+        receipt = None
+        if idempotency_key is not None:
+            receipt = await transaction_retry.claim(session, ctx.workspace.id, idempotency_key, data)
+        if receipt is not None and receipt.transaction_id is not None:
+            transaction_id = receipt.transaction_id
+            response.status_code = 200
+            response.headers["Idempotency-Replayed"] = "true"
+        else:
+            transaction = await transaction_service.create_transaction(
+                session, ctx.workspace.id, ctx.user_id, data, receipt=receipt
+            )
+            transaction_id = transaction.id
+        full_tx = await transaction_service.get_transaction(session, transaction_id, ctx.workspace.id)
+        if full_tx is None:
+            raise HTTPException(410, "Transaction no longer exists")
         return await _read_in_viewer_currency(session, ctx, full_tx)
+    except transaction_retry.KeyConflict:
+        raise HTTPException(409, "idempotency_key_reused")
+    except transaction_retry.KeyBusy:
+        raise HTTPException(409, "idempotency_key_busy", headers={"Retry-After": "1"})
     except (MoneyOutOfRange, UnsupportedCurrency) as e:
         raise HTTPException(status_code=422, detail=str(e))
     except ValueError as e:

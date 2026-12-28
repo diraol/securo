@@ -382,6 +382,7 @@ BOTH_NAMES = list(dict.fromkeys([*DATA_NAMES, *CONFIG_NAMES]))
 # refuses to run otherwise, so a new table holding money can never be skipped
 # silently and leave a partial archive behind.
 EXCLUDED_WORKSPACE_TABLES: dict[str, str] = {
+    "transaction_create_receipts": "temporary retry protection resets on restore",
     "access_tokens": "API access secrets",
     "agents": "AI agent setup of the optional agents module, tied to its provider",
     "agent_conversations": "chat history with AI agents",
