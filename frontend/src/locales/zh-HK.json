@@ -2066,7 +2066,7 @@
     "invalidImportFile": "無效的規則匯入檔案",
     "importConfirmTitle": "匯入分類規則？",
     "importConfirmDescription": "檔案 {{file}} 包含 {{count}} 條規則。",
-    "importOverwriteWarning": "匯入將覆蓋您目前的分類規則，此操作無法撤銷。。規則檔案不包含外部參照。",
+    "importOverwriteWarning": "匯入將覆蓋您目前的分類規則，此操作無法撤銷。規則檔案不包含外部參照。",
     "confirmOverwriteImport": "覆蓋並匯入",
     "tab": {
       "rules": "規則",

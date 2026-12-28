@@ -2066,7 +2066,7 @@
     "invalidImportFile": "无效的规则导入文件",
     "importConfirmTitle": "导入分类规则？",
     "importConfirmDescription": "文件 {{file}} 包含 {{count}} 条规则。",
-    "importOverwriteWarning": "导入将覆盖您当前的分类规则，此操作无法撤销。。规则文件不包含外部引用。",
+    "importOverwriteWarning": "导入将覆盖您当前的分类规则，此操作无法撤销。规则文件不包含外部引用。",
     "confirmOverwriteImport": "覆盖并导入",
     "tab": {
       "rules": "规则",

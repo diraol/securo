@@ -2061,7 +2061,7 @@
     "invalidImportFile": "無効なルールインポートファイルです",
     "importConfirmTitle": "分類ルールをインポートしますか?",
     "importConfirmDescription": "ファイル{{file}}には{{count}}件のルールが含まれています。",
-    "importOverwriteWarning": "インポートすると現在の分類ルールを上書きします。この操作は取り消せません。。ルールファイルには外部参照が含まれません。",
+    "importOverwriteWarning": "インポートすると現在の分類ルールを上書きします。この操作は取り消せません。ルールファイルには外部参照が含まれません。",
     "confirmOverwriteImport": "上書きしてインポート",
     "sectionHint": "取引を分類する方法です。",
     "turnOn": "有効にする",

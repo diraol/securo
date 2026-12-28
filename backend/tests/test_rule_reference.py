@@ -28,9 +28,8 @@ async def test_rule_reference(client, auth_headers, viewer_auth_headers, test_ca
     response = await client.post(url, headers=auth_headers, json={**base, **ref})
     assert response.status_code == 201, response.text
     target = url + "/" + response.json()["id"]
-    assert (
-        await client.patch(target, headers=auth_headers, json={**ref, "name": "Two"})
-    ).status_code == 200
+    assert (await client.patch(target, headers=auth_headers, json=ref)).status_code == 200
+    assert (await client.patch(target, headers=auth_headers, json={"name": "Two"})).status_code == 200
     for change in (
         {"external_id": None},
         {"external_source": None, "external_id": None},
@@ -71,6 +70,33 @@ async def test_rule_reference(client, auth_headers, viewer_auth_headers, test_ca
     assert {row["name"] for row in collection.json()} == {"Two", "Four"}
     for params in ({"external_id": "007"}, {"external_source": ""}, {**ref, "external_id": "007 "}):
         assert (await client.get(url, headers=auth_headers, params=params)).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_reference_is_scoped_to_workspace(client, auth_headers):
+    ref = {"external_source": "feed", "external_id": "007"}
+    rule = {
+        **ref,
+        "name": "Shop",
+        "conditions": [{"field": "description", "op": "contains", "value": "shop"}],
+        "actions": [{"op": "set_description", "value": "Shop"}],
+    }
+    url = "/api/rules"
+    original = await client.post(url, headers=auth_headers, json=rule)
+    assert original.status_code == 201
+    workspace = await client.post(
+        "/api/workspaces", headers=auth_headers, json={"name": "Separate", "self_membership": True}
+    )
+    assert workspace.status_code == 201
+    headers = {**auth_headers, "X-Workspace-Id": workspace.json()["id"]}
+    assert (await client.get(url, headers=headers, params=ref)).json() == []
+    other = await client.post(url, headers=headers, json=rule)
+    assert other.status_code == 201
+    target = url + "/" + original.json()["id"]
+    assert (await client.patch(target, headers=headers, json={"name": "Edit"})).status_code == 404
+    for scope, expected in ((auth_headers, original), (headers, other)):
+        rows = (await client.get(url, headers=scope, params=ref)).json()
+        assert [(row["id"], row["name"]) for row in rows] == [(expected.json()["id"], "Shop")]
 
 
 @pytest.mark.asyncio
