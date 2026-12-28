@@ -110,16 +110,20 @@ class RuleAssetLink(BaseModel):
 
 
 class RuleReference(BaseModel):
-    external_source: str | None = Field(default=None, max_length=100)
-    external_id: str | None = Field(default=None, max_length=255)
+    external_source: str | None = Field(default=None, min_length=1, max_length=100)
+    external_id: str | None = Field(default=None, min_length=1, max_length=255)
+
+    @field_validator("external_source", "external_id")
+    @classmethod
+    def validate_reference_text(cls, value: str | None) -> str | None:
+        if value is not None and (value != value.strip() or "\x00" in value):
+            raise ValueError("Invalid external reference")
+        return value
 
     @model_validator(mode="after")
-    def validate_reference(self):
+    def validate_reference(self) -> "RuleReference":
         if (self.external_source is None) != (self.external_id is None):
             raise ValueError("Supply both external_source and external_id")
-        for value in (self.external_source, self.external_id):
-            if value is not None and (not value or value != value.strip()):
-                raise ValueError("Invalid external reference")
         return self
 
 
@@ -145,9 +149,7 @@ class RuleUpdate(RuleReference):
     overwrite_existing_categories: bool = False
 
 
-class RuleRead(BaseModel):
-    external_source: str | None = None
-    external_id: str | None = None
+class RuleRead(RuleReference):
     id: uuid.UUID
     user_id: uuid.UUID
     name: str

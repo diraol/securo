@@ -89,6 +89,7 @@ from app.schemas.backup import (
     BackupRestoreMode,
     BackupRestoreResult,
 )
+from app.schemas.rule import RuleReference
 
 FORMAT_VERSION = "1.4"
 # 1.4 adds the splits a price refresh suggested (`asset_split_suggestions`,
@@ -1520,7 +1521,10 @@ def _prepare_model_data(
             continue
         column = columns[key]
         rewritten = _rewrite_json(value, id_maps.flat_entities)
-        if key == "id" and value is not None:
+        if model is Rule and key in {"external_source", "external_id"}:
+            # An external identifier may look like a UUID in the archive.
+            rewritten = value
+        elif key == "id" and value is not None:
             rewritten = table_map.get(str(value), str(value))
         elif key == "workspace_id" and "workspace_id" in columns:
             rewritten = str(target_workspace_id)
@@ -2400,6 +2404,10 @@ async def restore_backup_bytes(
                             or await _legacy_is_income(session, prepared)
                         )
                     if model is Rule:
+                        try:
+                            RuleReference.model_validate(prepared)
+                        except ValidationError as exc:
+                            raise ValueError("Invalid external rule reference") from exc
                         await rule_service.validate_rule_definition(
                             session,
                             target_workspace.id,

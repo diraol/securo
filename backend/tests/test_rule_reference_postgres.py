@@ -18,17 +18,24 @@ async def session(postgres_sessions):
         await session.rollback()
 
 
-async def test_rule_collision(postgres_sessions, session, test_user, test_workspace, test_categories):
+async def test_rule_collision(
+    postgres_sessions, session, test_user, test_workspace, test_categories
+):
     from app.models.rule import Rule
     from app.schemas.rule import RuleCreate
     from app.services import rule_service
 
     async def create(name):
         async with postgres_sessions() as db:
-            data = RuleCreate.model_validate(dict(
-                name=name, external_source="feed", external_id="007",
-                conditions=[dict(field="description", op="contains", value=name)],
-                actions=[dict(op="set_category", value=str(test_categories[1].id))]))
+            data = RuleCreate.model_validate(
+                dict(
+                    name=name,
+                    external_source="feed",
+                    external_id="007",
+                    conditions=[dict(field="description", op="contains", value=name)],
+                    actions=[dict(op="set_category", value=str(test_categories[1].id))],
+                )
+            )
             try:
                 await rule_service.create_rule(db, test_workspace.id, test_user.id, data)
             except rule_service.ReferenceConflict:

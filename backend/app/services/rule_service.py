@@ -62,6 +62,10 @@ class ReferenceConflict(Exception):
     pass
 
 
+class ReferenceChange(Exception):
+    pass
+
+
 class DuplicateRuleError(Exception):
     """Raised when a rule with the same name already exists for a user."""
     pass
@@ -581,8 +585,13 @@ async def ensure_default_categories(
     return len(missing_keys)
 
 
-async def get_rules(session: AsyncSession, workspace_id: uuid.UUID, *,
-                    external_source: str | None = None, external_id: str | None = None) -> list[Rule]:
+async def get_rules(
+    session: AsyncSession,
+    workspace_id: uuid.UUID,
+    *,
+    external_source: str | None = None,
+    external_id: str | None = None,
+) -> list[Rule]:
     query = select(Rule).where(Rule.workspace_id == workspace_id)
     if external_source is not None:
         query = query.where(Rule.external_source == external_source)
@@ -899,8 +908,11 @@ async def create_rule(
     except IntegrityError as exc:
         await session.rollback()
         cause = getattr(exc.orig, "__cause__", None)
-        if (getattr(cause, "constraint_name", None) == "uq_rule_reference"
-                or "UNIQUE constraint failed: rules.workspace_id, rules.external_source, rules.external_id" in str(exc.orig)):
+        if (
+            getattr(cause, "constraint_name", None) == "uq_rule_reference"
+            or str(exc.orig)
+            == "UNIQUE constraint failed: rules.workspace_id, rules.external_source, rules.external_id"
+        ):
             raise ReferenceConflict from exc
         raise
     await session.refresh(rule)
@@ -918,6 +930,10 @@ async def update_rule(
     rule = await get_rule(session, rule_id, workspace_id)
     if not rule:
         return None
+
+    for key in ("external_source", "external_id"):
+        if key in data.model_fields_set and getattr(data, key) != getattr(rule, key):
+            raise ReferenceChange
 
     update_data = data.model_dump(
         exclude_unset=True,

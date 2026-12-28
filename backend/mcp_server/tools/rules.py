@@ -17,6 +17,7 @@ from mcp_server.tools._helpers import resolve_workspace_id
 from mcp_server.tools.proposals import _APPLY_FIELD, _PROPOSAL_PREFACE, _can_apply
 
 
+_REFERENCE_FIELDS = {"external_source", "external_id"}
 _RULE_CAPABILITIES = (
     " Conditions combine with AND/OR and filter description, payee, notes, "
     "amount, type, account_id, payee_id, category_id, category_group_id, "
@@ -53,6 +54,9 @@ def _proposal_schema(
     model: type[BaseModel], *, include_rule_id: bool = False
 ) -> dict[str, Any]:
     schema = model.model_json_schema()
+    # External references belong to the HTTP import contract.
+    for field in _REFERENCE_FIELDS:
+        schema["properties"].pop(field)
     if include_rule_id:
         schema["properties"]["rule_id"] = {"type": "string", "format": "uuid"}
         schema.setdefault("required", []).append("rule_id")
@@ -79,7 +83,7 @@ async def list_rules(*, session: AsyncSession, ctx: CallContext) -> dict[str, An
     workspace_id = await resolve_workspace_id(session, ctx)
     rules = await rule_service.get_rules(session, workspace_id)
     items = [
-        RuleRead.model_validate(rule).model_dump(mode="json", exclude={"user_id"})
+        RuleRead.model_validate(rule).model_dump(mode="json", exclude={"user_id"} | _REFERENCE_FIELDS)
         for rule in rules
     ]
     return {"items": items, "total": len(items)}
@@ -190,7 +194,7 @@ async def propose_create_rule(
     )
     proposal = {
         "kind": "create_rule",
-        "proposed": draft.model_dump(mode="json"),
+        "proposed": draft.model_dump(mode="json", exclude=_REFERENCE_FIELDS),
         "preview": preview.model_dump(mode="json"),
         "apply_endpoint": "POST /api/rules",
     }
@@ -288,7 +292,7 @@ async def propose_update_rule(
     )
     proposal = {
         "kind": "update_rule",
-        "target": current.model_dump(mode="json", exclude={"user_id"}),
+        "target": current.model_dump(mode="json", exclude={"user_id"} | _REFERENCE_FIELDS),
         "changes": update.model_dump(mode="json", exclude_unset=True),
         "preview": preview.model_dump(mode="json"),
         "apply_endpoint": f"PATCH /api/rules/{rule_id}",
@@ -349,7 +353,7 @@ async def propose_delete_rule(
     proposal = {
         "kind": "delete_rule",
         "target": RuleRead.model_validate(rule).model_dump(
-            mode="json", exclude={"user_id"}
+            mode="json", exclude={"user_id"} | _REFERENCE_FIELDS
         ),
         "apply_endpoint": f"DELETE /api/rules/{rule_id}",
     }
