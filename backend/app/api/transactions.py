@@ -5,8 +5,7 @@ from decimal import Decimal
 from datetime import date
 from typing import List, Literal, Optional
 
-from app.services import transaction_retry
-from fastapi import Header, Response, APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -26,7 +25,7 @@ from app.models.account import Account, account_shown_name
 from app.models.transaction import Transaction
 from app.schemas.transaction import BulkAddToGroupRequest, BulkCategorizeRequest, DescriptionSuggestion, BulkFlagRequest, BulkTagsRequest, CreateCounterpartRequest, FlaggedSummary, InstallmentSeriesCreate, LinkTransferRequest, TransactionBulkDeleteRequest, TransactionCreate, TransactionRead, TransactionTransferCounterpart, TransactionUpdate, TransferCreate, TransferRead
 from app.schemas.transaction_calendar import TransactionCalendarResponse
-from app.services import transaction_service
+from app.services import transaction_retry, transaction_service
 from app.services.asset_income_service import IncomeLinkError, links_for
 from app.services.transaction_service import FlagDue, ReimbursementFilter
 from app.services.category_line_service import csv_export_parts
@@ -782,13 +781,26 @@ async def create_installment_series(
     return await _read_all_in_viewer_currency(session, ctx, created)
 
 
-@router.post("", response_model=TransactionRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=TransactionRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        200: {"model": TransactionRead, "description": "Replay with Idempotency-Replayed: true"},
+        409: {"description": "Key reused with different input or busy. Retry a busy key after Retry-After."},
+        410: {"description": "The original transaction has been deleted."},
+    },
+)
 async def create_transaction(
     data: TransactionCreate,
     response: Response,
     ctx: WorkspaceContext = Depends(current_writable_workspace),
     session: AsyncSession = Depends(get_async_session),
-    idempotency_key: str | None = Header(default=None, min_length=1, max_length=255, pattern=r"^\S+$"),
+    idempotency_key: str | None = Header(
+        default=None, min_length=1, max_length=255, pattern=r"^\S+$",
+        description="Shared by editors of this workspace for 24 hours after creation. "
+        "A replay returns the current row. Restoring transactions resets retry protection.",
+    ),
 ):
     try:
         receipt = None

@@ -71,6 +71,10 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.backup_tasks.run_scheduled_backups",
         "schedule": 60 * 60,
     },
+    "purge-transaction-receipts-hourly": {
+        "task": "app.tasks.transaction_tasks.purge_expired_receipts",
+        "schedule": 60 * 60,
+    },
     "evaluate-notifications-hourly": {
         "task": "app.tasks.notification_tasks.evaluate_notifications",
         "schedule": 60 * 60,  # idempotent: rows follow what is stored
@@ -121,6 +125,7 @@ celery_app.conf.include = [
     "app.tasks.asset_tasks",
     "app.tasks.fx_rate_tasks",
     "app.tasks.backup_tasks",
+    "app.tasks.transaction_tasks",
     "app.tasks.notification_tasks",
     "app.tasks.plugin_tasks",
     # Dispatched once at startup (ADR 0079).

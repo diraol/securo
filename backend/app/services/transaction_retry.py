@@ -9,6 +9,7 @@ from decimal import Decimal
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.row_security import in_session_workspace
 from app.models.transaction import TransactionCreateReceipt as Receipt
 from app.schemas.transaction import TransactionCreate
 
@@ -25,15 +26,21 @@ def _canonical(value: object) -> str:
     if isinstance(value, Decimal):
         if not value:
             return "0"
-        raw = format(value, "f")
-        return raw.rstrip("0").rstrip(".") if "." in raw else raw
+        # Strip trailing zeroes without rounding or expanding large exponents.
+        sign, digits, exponent = value.as_tuple()
+        coefficient = "".join(map(str, digits))
+        trimmed = coefficient.rstrip("0")
+        return f"{'-' if sign else ''}{trimmed}e{int(exponent) + len(coefficient) - len(trimmed)}"
     return str(value)
 
 
 async def claim(session: AsyncSession, workspace_id: uuid.UUID, key: str,
                 data: TransactionCreate) -> Receipt:
     digest = hashlib.sha256(key.encode()).hexdigest()
-    payload = json.dumps(data.model_dump(), sort_keys=True, default=_canonical)
+    values = data.model_dump()
+    values["status"] = data.status or "posted"
+    values["is_paid"] = data.is_paid or False
+    payload = json.dumps(values, sort_keys=True, default=_canonical)
     fingerprint = hashlib.sha256(payload.encode()).hexdigest()
     if session.get_bind().dialect.name == "postgresql":
         # Transaction-scoped advisory lock also covers the absence of a row.
@@ -46,16 +53,14 @@ async def claim(session: AsyncSession, workspace_id: uuid.UUID, key: str,
             await asyncio.sleep(0.05)
 
     now = datetime.now(timezone.utc)
-    await session.execute(delete(Receipt).where(
-        Receipt.workspace_id == workspace_id, Receipt.expires_at <= now
-    ).execution_options(synchronize_session=False))
-    prior = await session.scalar(select(Receipt).where(
-        Receipt.workspace_id == workspace_id, Receipt.key_digest == digest
-    ))
+    scope = (Receipt.workspace_id == workspace_id, Receipt.key_digest == digest)
+    prior = await session.scalar(select(Receipt).where(*scope, Receipt.expires_at > now))
     if prior is not None:
         if prior.fingerprint != fingerprint:
             raise KeyConflict
         return prior
+    # Reuse is immediate even if the hourly cleanup has yet to run.
+    await session.execute(delete(Receipt).where(*scope, Receipt.expires_at <= now))
     return Receipt(workspace_id=workspace_id, key_digest=digest, fingerprint=fingerprint)
 
 
@@ -63,3 +68,13 @@ def finish(session: AsyncSession, receipt: Receipt, transaction_id: uuid.UUID) -
     receipt.transaction_id = transaction_id
     receipt.expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
     session.add(receipt)
+
+
+async def purge_expired(session: AsyncSession) -> None:
+    await session.execute(
+        delete(Receipt).where(
+            in_session_workspace(session, Receipt.workspace_id),
+            Receipt.expires_at <= datetime.now(timezone.utc),
+        )
+    )
+    await session.commit()
