@@ -133,6 +133,7 @@ ALLOWLIST: dict[tuple[str, str], str] = {
     # How a member arranged their own view of the workspace (dashboard
     # widgets, listed reports), keyed by their user id. Workspace data is
     # untouched, so a viewer may arrange their view too.
+    ("PUT", "/api/ui/layouts/transactions/transfer-visibility"): "the requester's own transaction list, no workspace data",
     ("PUT", "/api/ui/layouts/{surface}"): "the requester's own view of the workspace, no workspace data",
     ("DELETE", "/api/ui/layouts/{surface}"): "the requester's own view of the workspace, no workspace data",
     # The operator of a managed instance, by OPERATOR_TOKEN and never by a

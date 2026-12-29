@@ -18,6 +18,7 @@ import type { Transaction } from '@/types'
 
 const api = vi.hoisted(() => ({
   transactions: {
+    getTransferVisibility: async () => 'normal',
     list: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
@@ -431,6 +432,7 @@ describe('review state of a transaction row', () => {
       await screen.findByRole('button', { name: 'Mark all as read in this workspace (0)' }),
     ).toBeDisabled()
 
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled())
     imported = true
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
 
@@ -451,6 +453,7 @@ describe('review state of a transaction row', () => {
     await screen.findByText('Nothing left to review')
     await screen.findByRole('button', { name: 'Mark all as read in this workspace (0)' })
 
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled())
     // The count (limit 1) never answers; the list itself fails.
     api.transactions.list.mockImplementation((params?: { limit?: number }) =>
       params?.limit === 1

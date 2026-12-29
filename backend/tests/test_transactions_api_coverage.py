@@ -165,9 +165,16 @@ async def test_list_amount_bounds_and_sort(client: AsyncClient, auth_headers, te
 
 
 @pytest.mark.asyncio
-async def test_list_exclude_transfers(client: AsyncClient, auth_headers, test_transactions):
-    resp = await client.get("/api/transactions?exclude_transfers=true", headers=auth_headers)
+async def test_list_exclude_transfers(
+    client: AsyncClient, auth_headers, session, test_user, test_account
+):
+    await _seed_transfers(client, auth_headers, session, test_user, test_account)
+    resp = await client.get("/api/transactions?exclude_transfers=true&limit=1", headers=auth_headers)
     assert resp.status_code == 200
+    data = resp.json()
+    assert data["total"] == 1
+    assert data["items"][0]["transfer_pair_id"] is None
+    assert data["items"][0]["category"]["treat_as_transfer"] is True
 
 
 @pytest.mark.asyncio

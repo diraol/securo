@@ -84,6 +84,7 @@ import { BulkAddToGroupDialog, type BulkAddToGroupSubmission } from '@/component
 import { TransactionsFilterBar } from '@/components/transactions-filter-bar'
 import { TransactionCalendarView } from '@/components/transaction-calendar-view'
 import { usePrivacyMode } from '@/hooks/use-privacy-mode'
+import { useTransferVisibility } from '@/hooks/use-transfer-visibility'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useCreateTransaction } from '@/hooks/use-create-transaction'
 import { MobileTransactionRow } from '@/components/mobile-transaction-row'
@@ -214,6 +215,10 @@ export default function TransactionsPage() {
   const [filterPayee, setFilterPayee] = useState<string>(searchParams.get('payee_id') ?? '')
   const [filterGroupId, setFilterGroupId] = useState<string>(searchParams.get('group_id') ?? '')
   const [filterType, setFilterType] = useState<string>(searchParams.get('type') ?? '')
+  const transfers = useTransferVisibility()
+  const excludeTransfers = viewMode === 'list' && transfers.visibility === 'hidden' && filterType !== 'transfer'
+  const dimTransfers = transfers.visibility === 'dimmed'
+  const isDimmedTransfer = (tx: Transaction) => dimTransfers && !!tx.transfer_pair_id
   const [filterStatus, setFilterStatus] = useState<string>(searchParams.get('status') ?? '')
   // "Only unpaid" narrows the ledger to the rows the user still has to settle
   // (issue #15). Kept in the URL so a link shows the same list.
@@ -440,7 +445,7 @@ export default function TransactionsPage() {
     setSelectedIds(new Set())
     setLastSelectedId(null)
     setBulkCategory('')
-  }, [page, filterAccountIds, filterLinkedCardIds, filterCategoryIds, filterUncategorized, filterPayee, filterType, filterStatus, filterFlag, filterReimbursement, filterFrom, filterTo, filterMinAmount, filterMaxAmount, searchQuery, onlyUnread])
+  }, [page, filterAccountIds, filterLinkedCardIds, filterCategoryIds, filterUncategorized, filterPayee, filterType, filterStatus, filterFlag, filterReimbursement, filterFrom, filterTo, filterMinAmount, filterMaxAmount, searchQuery, onlyUnread, excludeTransfers])
 
   useEffect(() => {
     if (viewMode === 'calendar') {
@@ -493,8 +498,8 @@ export default function TransactionsPage() {
     && activeAccountIds !== null && activeAccountIds.length === 0
 
   const { data, isLoading, isFetching, isSuccess, isFetchedAfterMount, fetchStatus, refetch } = useQuery({
-    queryKey: ['transactions', page, limit, effectiveAccountIds, filterLinkedCardIds, filterCategoryIds, filterUncategorized, filterPayee, filterGroupId, filterType, filterStatus, filterUnpaid, filterFlag, filterReimbursement, filterFrom, filterTo, filterMinAmount, filterMaxAmount, hideIgnored, onlyUnread, searchQuery, tagFilters, isMobile ? 'date' : grid.sortBy, isMobile ? 'desc' : grid.sortDir],
-    enabled: !noAccounts,
+    queryKey: ['transactions', page, limit, effectiveAccountIds, filterLinkedCardIds, filterCategoryIds, filterUncategorized, filterPayee, filterGroupId, filterType, filterStatus, filterUnpaid, filterFlag, filterReimbursement, filterFrom, filterTo, filterMinAmount, filterMaxAmount, hideIgnored, excludeTransfers, onlyUnread, searchQuery, tagFilters, isMobile ? 'date' : grid.sortBy, isMobile ? 'desc' : grid.sortDir, currentWorkspace?.id, user?.id],
+    enabled: !noAccounts && !transfers.loading,
     queryFn: () =>
       transactions.list({
         page,
@@ -514,6 +519,7 @@ export default function TransactionsPage() {
         max_amount: filterMaxAmount ? Number(filterMaxAmount) : undefined,
         q: searchQuery || undefined,
         tags: tagFilters.length > 0 ? tagFilters : undefined,
+        exclude_transfers: excludeTransfers || undefined,
         exclude_ignored: hideIgnored ? true : undefined,
         flagged: filterFlag === 'all' ? true : undefined,
         reimbursement: filterReimbursement || undefined,
@@ -592,6 +598,7 @@ export default function TransactionsPage() {
     payee_id: filterPayee || undefined,
     group_id: filterGroupId || undefined,
     type: filterType || undefined,
+    exclude_transfers: excludeTransfers || undefined,
     status: filterStatus || undefined,
     unpaid_only: filterUnpaid || undefined,
     flagged: filterFlag || undefined,
@@ -1397,7 +1404,7 @@ export default function TransactionsPage() {
       <>
         <span
           className={`text-xs md:text-sm font-bold tabular-nums ${
-            tx.is_ignored ? 'text-gray-500': tx.type === 'credit' ? 'text-emerald-600' : 'text-rose-500'
+            isDimmedTransfer(tx) ? 'dimmed-transfer-text' : tx.is_ignored ? 'text-gray-500' : tx.type === 'credit' ? 'text-emerald-600' : 'text-rose-500'
           }`}
         >
           {mask(
@@ -1475,7 +1482,10 @@ export default function TransactionsPage() {
             <Hint label={tx.description}>
               <p
                 tabIndex={0}
-                className="max-w-full text-sm font-semibold text-foreground truncate rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className={cn(
+                  'max-w-full text-sm font-semibold truncate rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  isDimmedTransfer(tx) ? 'dimmed-transfer-text' : 'text-foreground',
+                )}
               >
                 {tx.description}
               </p>
@@ -1548,7 +1558,12 @@ export default function TransactionsPage() {
               </span>
             )}
             {isTransferTransaction(tx) && (
-              <span className="inline-flex max-w-full items-center gap-1 overflow-hidden text-[10px] font-semibold uppercase tracking-wide text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-full">
+              <span className={cn(
+                'inline-flex max-w-full items-center gap-1 overflow-hidden text-[10px] font-semibold uppercase tracking-wide border px-1.5 py-0.5 rounded-full',
+                isDimmedTransfer(tx)
+                  ? 'dimmed-transfer-text bg-card border-border'
+                  : 'text-blue-600 bg-blue-50 border-blue-200',
+              )}>
                 <ArrowLeftRight className="h-3 w-3 shrink-0" />
                 <span className="shrink-0">{t('transactions.transfer')}</span>
                 {tx.transfer_counterpart && (
@@ -1561,7 +1576,7 @@ export default function TransactionsPage() {
                     {tx.transfer_counterpart.account_name}
                   </Link>
                 )}
-                <span className="shrink-0" title={t('transactions.transferTooltip')}><HelpCircle className="h-3 w-3 text-blue-400" /></span>
+                <span className="shrink-0" title={t('transactions.transferTooltip')}><HelpCircle className={cn("h-3 w-3", !isDimmedTransfer(tx) && "text-blue-400")} /></span>
               </span>
             )}
             {tx.is_ignored &&
@@ -1987,6 +2002,45 @@ export default function TransactionsPage() {
         payees={payeesList ?? []}
         groups={allGroups ?? []}
       />
+      {viewMode === 'list' && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <label htmlFor="transfer-visibility">{t('transactions.transferVisibility')}</label>
+          {!transfers.failed && (
+            <Select
+              value={transfers.visibility}
+              disabled={transfers.loading || transfers.saving}
+              onValueChange={(value: 'normal' | 'dimmed' | 'hidden') => {
+                transfers.save(value)
+                if (value === 'hidden' || transfers.visibility === 'hidden') setPage(1)
+              }}
+            >
+              <SelectTrigger id="transfer-visibility" className="min-h-11 sm:min-h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="normal" className="min-h-11 sm:min-h-8">{t('transactions.transferNormal')}</SelectItem>
+                <SelectItem value="dimmed" className="min-h-11 sm:min-h-8">{t('transactions.transferDimmed')}</SelectItem>
+                <SelectItem value="hidden" className="min-h-11 sm:min-h-8">{t('transactions.transferHidden')}</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+          {transfers.failed && (
+            <>
+              <span role="status">{t('transactions.transferVisibilityFailed')}</span>
+              <Button variant="outline" size="lg" onClick={() => void transfers.retry()}>{t('common.retry')}</Button>
+            </>
+          )}
+          {excludeTransfers && (
+            <Button variant="secondary" size="lg" disabled={transfers.saving} onClick={() => {
+              transfers.save('normal')
+              setPage(1)
+            }}>
+              <EyeClosed aria-hidden="true" />
+              {t('transactions.showTransfers')}
+            </Button>
+          )}
+        </div>
+      )}
       {filterGroupId && (
         <div className="mb-4 flex flex-wrap items-center gap-1.5">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/15 bg-primary/5 px-3 py-1 text-xs font-medium text-primary">
@@ -2079,7 +2133,7 @@ export default function TransactionsPage() {
       {/* Table / Mobile Cards */}
       {viewMode === 'list' && (
       <div className="bg-card rounded-xl border border-border shadow-sm overflow-hidden mb-4">
-        {isLoading ? (
+        {isLoading || transfers.loading ? (
           <div className="p-6 space-y-3">
             {Array.from({ length: 5 }).map((_, i) => (
               <Skeleton key={i} className="h-14 w-full" />
@@ -2099,6 +2153,7 @@ export default function TransactionsPage() {
                   <MobileTransactionRow
                     key={tx.id}
                     tx={tx}
+                    dimTransfer={isDimmedTransfer(tx)}
                     account={tx.account_id ? accountById.get(tx.account_id) : undefined}
                     groupName={tx.group_id ? groupNameById.get(tx.group_id) : undefined}
                     selected={selectedIds.has(tx.id)}
@@ -2167,7 +2222,7 @@ export default function TransactionsPage() {
                         }
                       }}
                       className={`hover:bg-muted border-b border-border last:border-0 ${
-                        selectedIds.has(tx.id) ? 'bg-primary/5' : ''
+                        selectedIds.has(tx.id) ? 'bg-primary/5' : isDimmedTransfer(tx) ? 'bg-muted/40 dimmed-transfer-text' : ''
                       } ${tx.is_shared || !canWrite ? 'cursor-default' : 'cursor-pointer'}`}
                       onClick={() => {
                         if (tx.is_shared) {
@@ -2186,6 +2241,7 @@ export default function TransactionsPage() {
                         {canWrite && !tx.is_shared && (
                           <input
                             type="checkbox"
+                            aria-label={tx.description}
                             checked={selectedIds.has(tx.id)}
                             onChange={() => {}}
                             onClick={(e) => {

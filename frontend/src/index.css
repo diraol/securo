@@ -304,3 +304,8 @@
     animation: none;
   }
 }
+
+/* Keep paired rows subdued without reducing the opacity of text or controls. */
+.dimmed-transfer-text {
+  color: color-mix(in srgb, var(--muted-foreground) 80%, var(--foreground));
+}

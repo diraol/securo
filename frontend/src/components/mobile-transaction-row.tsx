@@ -20,6 +20,7 @@ import { PaybackBadge } from '@/components/payback-badge'
 
 interface MobileTransactionRowProps {
   tx: Transaction
+  dimTransfer?: boolean
   account: Account | undefined
   groupName: string | undefined
   selected: boolean
@@ -48,6 +49,7 @@ interface MobileTransactionRowProps {
 
 export function MobileTransactionRow({
   tx,
+  dimTransfer = false,
   account,
   groupName,
   selected,
@@ -76,15 +78,17 @@ export function MobileTransactionRow({
     ? Number(tx.viewer_share)
     : Number(tx.amount)
 
-  const amountColor = tx.is_ignored
-    ? 'text-gray-500'
-    : tx.type === 'credit'
-      ? 'text-emerald-600'
-      : 'text-rose-500'
+  const amountColor = dimTransfer
+    ? 'dimmed-transfer-text'
+    : tx.is_ignored
+      ? 'text-gray-500'
+      : tx.type === 'credit'
+        ? 'text-emerald-600'
+        : 'text-rose-500'
 
   const virtual = tx.virtual === true
   const canOpen = canWrite && !virtual && !tx.is_shared && tx.source !== 'opening_balance'
-  const descriptionClassName = 'line-clamp-2 w-full break-words rounded-sm text-start text-sm font-semibold leading-tight text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+  const descriptionClassName = 'line-clamp-2 w-full break-words rounded-sm text-start text-sm font-semibold leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ' + (dimTransfer ? 'dimmed-transfer-text' : 'text-foreground')
 
   // Badges that ride under the description. They are listed once here so the
   // row only renders the badge line when at least one of them is on.
@@ -125,7 +129,7 @@ export function MobileTransactionRow({
     <div
       ref={highlighted ? highlightedRowRef : undefined}
       className={`flex items-start gap-2 px-2.5 py-2.5 border-b border-border last:border-0 transition-colors ${
-        selected ? 'bg-primary/5' : 'bg-card'
+        selected ? 'bg-primary/5' : dimTransfer ? 'bg-muted/40' : 'bg-card'
       } ${highlighted ? 'securo-highlight-flash' : ''} ${
         virtual ? 'opacity-80' : ''
       } ${
@@ -179,7 +183,13 @@ export function MobileTransactionRow({
             )}
             {showSplitBadge && <CategorySplitBadge tx={tx} compact className="shrink-0 text-[9px] px-1" />}
             {showReimbursementBadge && <ReimbursementBadge compact className="shrink-0 text-[9px] px-1" />}
-            {showTransferIcon && (
+            {dimTransfer && (
+              <span className="inline-flex items-center gap-1 text-xs font-medium dimmed-transfer-text">
+                <ArrowLeftRight className="size-3 shrink-0" aria-hidden="true" />
+                {t('transactions.transfer')}
+              </span>
+            )}
+            {showTransferIcon && !dimTransfer && (
               <ArrowLeftRight
                 className="h-3 w-3 text-blue-600 shrink-0"
                 aria-label={t('transactions.transfer')}
@@ -252,7 +262,7 @@ export function MobileTransactionRow({
               </span>
               {tx.transfer_counterpart && (
                 <>
-                  <ArrowLeftRight className="h-3 w-3 text-blue-600 shrink-0" aria-hidden="true" />
+                  <ArrowLeftRight className={dimTransfer ? "h-3 w-3 text-muted-foreground shrink-0" : "h-3 w-3 text-blue-600 shrink-0"} aria-hidden="true" />
                   <span className="text-xs text-muted-foreground truncate">
                     {tx.transfer_counterpart.account_name}
                   </span>

@@ -16,6 +16,12 @@ MAX_ITEMS = 40
 Span = Literal[4, 6, 8, 12]
 
 
+class TransferVisibility(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    visibility: Literal["normal", "dimmed", "hidden"]
+
+
 class LayoutItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

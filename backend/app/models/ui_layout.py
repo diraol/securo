@@ -9,11 +9,12 @@ from app.core.database import Base
 
 
 class UiLayout(Base):
-    """How one person arranged a surface (the dashboard, the reports) in one workspace.
+    """How one person arranged a surface in one workspace.
 
     `items` is the ordered list of what they chose from the library, as
     `{"id": ...}` entries. No row means Securo's default arrangement; ids the
     frontend no longer knows are skipped when it renders, never an error.
+    Transfer visibility uses a single choice in its own row.
     """
 
     __tablename__ = "ui_layouts"

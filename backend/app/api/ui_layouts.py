@@ -1,4 +1,4 @@
-"""How someone arranged the dashboard and the reports, per workspace.
+"""How someone arranged their dashboard, reports and transaction list, per workspace.
 
 Personal: any member can arrange their own view, a viewer included, and
 nobody else's. Access tokens can't reach these routes.
@@ -11,9 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_async_session
 from app.core.workspace_context import WorkspaceContext, current_workspace
 from app.models.ui_layout import UiLayout
-from app.schemas.ui_layout import LayoutItem, LayoutsRead, LayoutWrite, Surface
+from app.schemas.ui_layout import LayoutItem, LayoutsRead, LayoutWrite, Surface, TransferVisibility
 
 router = APIRouter(prefix="/api/ui/layouts", tags=["ui"])
+TRANSFER_VISIBILITY = "transfer-visibility"
 
 
 def _mine(ctx: WorkspaceContext):
@@ -25,7 +26,8 @@ async def get_layouts(
     ctx: WorkspaceContext = Depends(current_workspace),
     session: AsyncSession = Depends(get_async_session),
 ):
-    rows = (await session.execute(select(UiLayout).where(_mine(ctx)))).scalars().all()
+    layouts = select(UiLayout).where(_mine(ctx), UiLayout.surface.in_(("dashboard", "reports")))
+    rows = (await session.execute(layouts)).scalars().all()
     return LayoutsRead(**{row.surface: [LayoutItem(**item) for item in row.items] for row in rows})
 
 
@@ -36,14 +38,39 @@ async def save_layout(
     ctx: WorkspaceContext = Depends(current_workspace),
     session: AsyncSession = Depends(get_async_session),
 ):
-    items = [item.model_dump(exclude_none=True) for item in body.items]
+    await _save(ctx, session, surface, [item.model_dump(exclude_none=True) for item in body.items])
+    return body.items
+
+
+@router.get("/transactions/transfer-visibility", response_model=TransferVisibility)
+async def get_transfer_visibility(
+    ctx: WorkspaceContext = Depends(current_workspace),
+    session: AsyncSession = Depends(get_async_session),
+):
+    row = (
+        await session.execute(select(UiLayout).where(_mine(ctx), UiLayout.surface == TRANSFER_VISIBILITY))
+    ).scalar_one_or_none()
+    return TransferVisibility(visibility=row.items[0]["id"] if row else "normal")
+
+
+@router.put("/transactions/transfer-visibility", response_model=TransferVisibility)
+async def save_transfer_visibility(
+    body: TransferVisibility,
+    ctx: WorkspaceContext = Depends(current_workspace),
+    session: AsyncSession = Depends(get_async_session),
+):
+    await _save(ctx, session, TRANSFER_VISIBILITY, [{"id": body.visibility}])
+    return body
+
+
+async def _save(ctx: WorkspaceContext, session: AsyncSession, surface: str, items: list[dict]) -> None:
     row = (
         await session.execute(select(UiLayout).where(_mine(ctx), UiLayout.surface == surface).with_for_update())
     ).scalar_one_or_none()
     if row is not None:
         row.items = items
         await session.commit()
-        return body.items
+        return
     session.add(UiLayout(user_id=ctx.user_id, workspace_id=ctx.id, surface=surface, items=items))
     try:
         await session.commit()
@@ -52,7 +79,6 @@ async def save_layout(
         await session.rollback()
         await session.execute(update(UiLayout).where(_mine(ctx), UiLayout.surface == surface).values(items=items))
         await session.commit()
-    return body.items
 
 
 @router.delete("/{surface}", status_code=status.HTTP_204_NO_CONTENT)

@@ -836,7 +836,18 @@ export const mortgagePayments = {
 }
 
 // Transactions
+export type TransferVisibility = 'normal' | 'dimmed' | 'hidden'
+
+const transferVisibilityPath = '/ui/layouts/transactions/transfer-visibility'
+
 export const transactions = {
+  getTransferVisibility: async (workspaceId: string): Promise<TransferVisibility> => {
+    const { data } = await api.get(transferVisibilityPath, workspaceHeader(workspaceId))
+    return data.visibility
+  },
+  saveTransferVisibility: async (workspaceId: string, visibility: TransferVisibility): Promise<void> => {
+    await api.put(transferVisibilityPath, { visibility }, workspaceHeader(workspaceId))
+  },
   list: async (params?: {
     account_id?: string
     account_ids?: string[]

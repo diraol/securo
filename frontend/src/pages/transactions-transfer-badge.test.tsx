@@ -9,15 +9,15 @@
  * Rows whose counterpart the server could not resolve keep the plain badge.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 
 import TransactionsPage from '@/pages/transactions'
 import { MobileTransactionRow } from '@/components/mobile-transaction-row'
-import { renderWithProviders, t } from '@/test/utils'
+import { createTestQueryClient, renderWithProviders, t } from '@/test/utils'
 import type { Account, Transaction } from '@/types'
 
 const api = vi.hoisted(() => ({
-  transactions: { list: vi.fn(), update: vi.fn(), delete: vi.fn(), create: vi.fn() },
+  transactions: { getTransferVisibility: vi.fn(), saveTransferVisibility: vi.fn(), list: vi.fn(), update: vi.fn(), delete: vi.fn(), create: vi.fn() },
   categories: { list: vi.fn(), listIncludingHidden: vi.fn() },
   categoryGroups: { list: vi.fn() },
   accounts: {
@@ -48,7 +48,7 @@ vi.mock('@/lib/api', () => ({
   currencies: api.currencies,
   settings: api.settings,
 }))
-const viewport = vi.hoisted(() => ({ mobile: false }))
+const viewport = vi.hoisted(() => ({ mobile: false, workspaceId: 'ws-1' }))
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => viewport.mobile }))
 vi.mock('@/hooks/use-display-locale', () => ({
   useDisplayLocale: () => 'en-US',
@@ -63,7 +63,7 @@ vi.mock('@/contexts/auth-context', () => ({
 }))
 vi.mock('@/contexts/workspace-context', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/contexts/workspace-context')>()
-  return { ...actual, useWorkspace: () => ({ canWrite: true, hasModule: () => true }) }
+  return { ...actual, useWorkspace: () => ({ current: { id: viewport.workspaceId }, canWrite: true, hasModule: () => true }) }
 })
 vi.mock('@/contexts/collection-filter-context', () => ({
   useCollectionFilter: () => ({
@@ -106,14 +106,17 @@ const rows: Transaction[] = [
   tx({ id: 'tx-groceries', description: 'GROCERIES' }),
 ]
 
-async function renderPage() {
-  return renderWithProviders(<TransactionsPage />, { route: '/transactions', path: '/transactions' })
+async function renderPage(route = '/transactions', queryClient = createTestQueryClient()) {
+  return renderWithProviders(<TransactionsPage />, { route, path: '/transactions', queryClient })
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
   viewport.mobile = false
+  viewport.workspaceId = 'ws-1'
   vi.setSystemTime(new Date('2026-10-20T12:00:00'))
+  api.transactions.getTransferVisibility.mockResolvedValue('normal')
+  api.transactions.saveTransferVisibility.mockResolvedValue(undefined)
   api.transactions.list.mockResolvedValue({ items: rows, total: rows.length, page: 1, limit: 50 })
   api.categories.list.mockResolvedValue([])
   api.categories.listIncludingHidden.mockResolvedValue([])
@@ -242,5 +245,65 @@ describe('transfer rows in the transactions list', () => {
     expect(
       screen.queryByRole('button', { name: t('transactions.makeRecurring') }),
     ).not.toBeInTheDocument()
+  })
+})
+
+
+describe('transfer visibility', () => {
+  it.each([false, true])('dims linked rows only and keeps selection available (mobile: %s)', async (mobile) => {
+    viewport.mobile = mobile
+    api.transactions.getTransferVisibility.mockResolvedValue('dimmed')
+    const { user } = await renderPage()
+    const description = await screen.findByText('Transfer out')
+    const row = description.closest(mobile ? 'div[class*="border-b"]' : 'tr')!
+    expect(row).toHaveClass('bg-muted/40')
+    expect(row).toHaveTextContent('Transfer')
+    expect(row.querySelector('.font-bold.tabular-nums')).toHaveClass('dimmed-transfer-text')
+    const grocery = screen.getByText('GROCERIES').closest(mobile ? 'div[class*="border-b"]' : 'tr')!
+    expect(grocery).not.toHaveClass('bg-muted/40')
+    const checkbox = screen.getByRole('checkbox', { name: 'Transfer out' })
+    await user.click(checkbox)
+    expect(checkbox).toBeChecked()
+    expect(row).toHaveClass('bg-primary/5')
+  })
+
+  it('uses the server filter on the first request and reveals transfers with one click', async () => {
+    api.transactions.getTransferVisibility.mockResolvedValue('hidden')
+    const { user } = await renderPage()
+    const show = await screen.findByRole('button', { name: 'Show transfers' })
+    await waitFor(() => expect(api.transactions.list).toHaveBeenCalledTimes(1))
+    expect(api.transactions.list).toHaveBeenLastCalledWith(expect.objectContaining({ exclude_transfers: true }))
+    await user.click(show)
+    await waitFor(() => expect(api.transactions.saveTransferVisibility).toHaveBeenCalledWith('ws-1', 'normal'))
+    expect(api.transactions.list.mock.calls.at(-1)![0].exclude_transfers).toBeUndefined()
+  })
+
+  it('keeps a pending save scoped to the workspace where it started', async () => {
+    api.transactions.getTransferVisibility.mockImplementation(async (id: string) => id === 'ws-1' ? 'hidden' : 'dimmed')
+    let finish!: () => void
+    api.transactions.saveTransferVisibility.mockReturnValue(new Promise<void>((resolve) => { finish = resolve }))
+    const queryClient = createTestQueryClient()
+    queryClient.setDefaultOptions({ queries: { gcTime: Infinity, retry: false } })
+    const { user, rerender } = await renderPage('/transactions', queryClient)
+    await user.click(await screen.findByRole('button', { name: 'Show transfers' }))
+    await waitFor(() => expect(api.transactions.saveTransferVisibility).toHaveBeenCalledWith('ws-1', 'normal'))
+    viewport.workspaceId = 'ws-2'
+    rerender(<TransactionsPage />)
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Transfer visibility' })).toHaveTextContent('Dimmed'))
+    await act(async () => finish())
+    await waitFor(() => expect(queryClient.getQueryData(['transfer-visibility', 'user-1', 'ws-1'])).toBe('normal'))
+    expect(screen.getByRole('combobox', { name: 'Transfer visibility' })).toHaveTextContent('Dimmed')
+  })
+
+  it('overrides Hidden for a transfers-only list until its filter is cleared', async () => {
+    api.transactions.getTransferVisibility.mockResolvedValue('hidden')
+    const { user } = await renderPage('/transactions?type=transfer')
+    await screen.findByText('Transfer out')
+    expect(api.transactions.list.mock.calls.at(-1)![0]).toMatchObject({ type: 'transfer', exclude_transfers: undefined })
+    await user.click(screen.getByRole('button', { name: /Type.*Transfer/i }))
+    await waitFor(() => expect(api.transactions.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      type: undefined, exclude_transfers: true,
+    })))
+    expect(api.transactions.saveTransferVisibility).not.toHaveBeenCalled()
   })
 })

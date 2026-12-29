@@ -137,3 +137,26 @@ async def test_keeps_widths(client: AsyncClient, auth_headers, test_workspace):
         {"id": "goals", "span": 4},
         {"id": "transactions"},
     ]
+
+
+async def test_transfer_visibility_is_personal_and_per_workspace(
+    client: AsyncClient, session: AsyncSession, auth_headers, viewer_auth_headers, test_user, test_workspace
+):
+    path = "/api/ui/layouts/transactions/transfer-visibility"
+    headers = _in(test_workspace, auth_headers)
+    other = Workspace(id=uuid.uuid4(), name="Other", kind="personal", created_by_user_id=test_user.id)
+    session.add(other)
+    await session.flush()
+    session.add(WorkspaceMember(id=uuid.uuid4(), workspace_id=other.id, user_id=test_user.id, role="owner"))
+    await session.commit()
+
+    assert (await client.get(path, headers=headers)).json() == {"visibility": "normal"}
+    assert (await client.put(path, headers=headers, json={"visibility": "hidden"})).status_code == 200
+    assert (await client.put(path, headers=viewer_auth_headers, json={"visibility": "dimmed"})).status_code == 200
+    assert (await client.get(path, headers=viewer_auth_headers)).json() == {"visibility": "dimmed"}
+    assert (await client.get(path, headers=_in(other, auth_headers))).json() == {"visibility": "normal"}
+    assert (await client.put(path, headers=headers, json={"visibility": "invalid"})).status_code == 422
+    assert (await client.get(path, headers=headers)).json() == {"visibility": "hidden"}
+    assert (await client.get("/api/ui/layouts", headers=headers)).json() == {"dashboard": None, "reports": None}
+    assert (await client.put(path, headers=headers, json={"visibility": "normal"})).status_code == 200
+    assert (await client.get(path, headers=headers)).json() == {"visibility": "normal"}
