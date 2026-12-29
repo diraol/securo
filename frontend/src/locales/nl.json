@@ -1,4 +1,12 @@
 {
+  "transferPolicy": {
+    "title": "Automatische overschrijvingscategorieën",
+    "hint": "Eenmaal toepassen op beide kanten van nieuw gekoppelde overschrijvingen. Bestaande paren en gesplitste transacties blijven ongewijzigd.",
+    "missing": "De geselecteerde categorie is niet beschikbaar. Kies een andere om automatische toewijzing in te schakelen.",
+    "off": "Uitgeschakeld",
+    "empty": "Alleen zonder categorie",
+    "always": "Altijd"
+  },
   "accessTokens": {
     "title": "Toegangstokens",
     "description": "Met persoonlijke toegangstokens kunnen scripts en andere apps de API namens jou aanroepen. Een token werkt alleen met gegevens in de workspace waarin het is aangemaakt, met je huidige rol daar.",

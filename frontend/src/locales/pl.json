@@ -1,4 +1,12 @@
 {
+  "transferPolicy": {
+    "title": "Automatyczne kategorie transferów",
+    "hint": "Zastosuj raz do każdej strony nowo połączonych transferów. Istniejące pary i podzielone transakcje pozostaną bez zmian.",
+    "missing": "Wybrana kategoria jest niedostępna. Wybierz inną, aby włączyć automatyczne przypisywanie.",
+    "off": "Wyłączone",
+    "empty": "Tylko bez kategorii",
+    "always": "Zawsze"
+  },
   "accessTokens": {
     "title": "Tokeny dostępu",
     "description": "Osobiste tokeny dostępu pozwalają skryptom i innym aplikacjom wywoływać API w Twoim imieniu. Token działa tylko na danych obszaru roboczego, w którym został utworzony, z Twoją obecną rolą w nim.",

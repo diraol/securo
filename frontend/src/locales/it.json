@@ -1,4 +1,12 @@
 {
+  "transferPolicy": {
+    "title": "Categorie automatiche dei trasferimenti",
+    "hint": "Applicata una volta a ciascun lato dei trasferimenti appena collegati. Le coppie esistenti e le transazioni suddivise restano invariate.",
+    "missing": "La categoria selezionata non è disponibile. Scegline un’altra per attivare l’assegnazione automatica.",
+    "off": "Disattivato",
+    "empty": "Solo senza categoria",
+    "always": "Sempre"
+  },
   "accessTokens": {
     "title": "Token di accesso",
     "description": "I token di accesso personali consentono a script e altre app di chiamare l'API per tuo conto. Un token funziona solo sui dati dell'area di lavoro in cui è stato creato, con il tuo ruolo attuale in essa.",

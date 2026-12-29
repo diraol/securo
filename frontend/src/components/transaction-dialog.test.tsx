@@ -238,10 +238,14 @@ function transferLegFixture(pairId: string | null, over: Partial<Transaction> = 
   }
 }
 
-function renderTransferDialog(onUnlinkTransfer: (pairId: string) => void) {
+function renderTransferDialog(onUnlinkTransfer: (pairId: string) => void, onSave = vi.fn()) {
   vi.spyOn(currencies, 'list').mockResolvedValue([])
   vi.spyOn(payees, 'list').mockResolvedValue([])
   vi.spyOn(groups, 'list').mockResolvedValue([])
+  vi.spyOn(transactions, 'previewUnlink').mockResolvedValue([
+    { transaction_id: 'a', type: 'debit', category_id: null, has_category_lines: false },
+    { transaction_id: 'b', type: 'credit', category_id: null, has_category_lines: true },
+  ])
   vi.spyOn(transactions, 'transferPair').mockResolvedValue(
     transferLegFixture('pair-1160', {
       id: 'tx-1160-counterpart',
@@ -258,12 +262,47 @@ function renderTransferDialog(onUnlinkTransfer: (pairId: string) => void) {
       categoryGroups={[]}
       accounts={accountFixtures}
       onUnlinkTransfer={onUnlinkTransfer}
-      onSave={vi.fn()}
+      onSave={onSave}
       loading={false}
       error={null}
     />,
   )
 }
+
+it('omits an untouched transfer category from an edit so unlink can restore it', async () => {
+  const save = vi.fn()
+  const { user } = renderTransferDialog(vi.fn(), save)
+  await user.click(await screen.findByRole('button', { name: t('common.save') }))
+  await waitFor(() => expect(save).toHaveBeenCalledOnce())
+  expect(save.mock.calls[0][0]).not.toHaveProperty('category_id')
+})
+
+it('waits for a successful category preview before allowing unlink', async () => {
+  const unlink = vi.fn()
+  const { user } = renderTransferDialog(unlink)
+  vi.mocked(transactions.previewUnlink).mockRejectedValueOnce(new Error('unavailable'))
+  await user.click(await screen.findByRole('button', { name: t('transactions.unlinkTransfer') }))
+  const retry = await screen.findByRole('button', { name: t('common.retry') })
+  const dialog = within(retry.closest('[role="dialog"]') as HTMLElement)
+  const confirm = dialog.getByRole('button', { name: t('transactions.unlinkTransfer') })
+  expect(confirm).toBeDisabled()
+  await user.click(retry)
+  await waitFor(() => expect(confirm).toBeEnabled())
+  expect(unlink).not.toHaveBeenCalled()
+})
+
+it('can unlink the surviving incoming leg after its counterpart was removed', async () => {
+  const unlink = vi.fn()
+  const { user } = renderTransferDialog(unlink)
+  vi.mocked(transactions.previewUnlink).mockResolvedValueOnce([
+    { transaction_id: 'b', type: 'credit', category_id: null, has_category_lines: false },
+  ])
+  await user.click(await screen.findByRole('button', { name: t('transactions.unlinkTransfer') }))
+  const leg = await screen.findByText(`${t('transactions.transferToAccount')} · ${t('transactions.uncategorized')}`)
+  const dialog = within(leg.closest('[role="dialog"]') as HTMLElement)
+  await user.click(dialog.getByRole('button', { name: t('transactions.unlinkTransfer') }))
+  expect(unlink).toHaveBeenCalledWith('pair-1160')
+})
 
 it('asks for confirmation before unlinking a transfer pair', async () => {
   const onUnlinkTransfer = vi.fn()
@@ -309,6 +348,8 @@ it('unlinks the pair only after the unlink confirmation is accepted', async () =
   await user.click(await screen.findByRole('button', { name: t('transactions.unlinkTransfer') }))
   const confirmText = await screen.findByText(t('transactions.unlinkTransferConfirm'))
   const confirmDialog = confirmText.closest('[role="dialog"]') as HTMLElement
+  expect(await within(confirmDialog).findByText(`${t('transactions.transferFromAccount')} · ${t('transactions.uncategorized')}`)).toBeInTheDocument()
+  expect(within(confirmDialog).getByText(`${t('transactions.transferToAccount')} · ${t('categoryLines.title')}`)).toBeInTheDocument()
   await user.click(within(confirmDialog).getByRole('button', { name: t('transactions.unlinkTransfer') }))
 
   expect(onUnlinkTransfer).toHaveBeenCalledTimes(1)

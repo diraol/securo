@@ -1,4 +1,12 @@
 {
+  "transferPolicy": {
+    "title": "Catégories automatiques des virements",
+    "hint": "Appliqué une fois à chaque côté des virements nouvellement liés. Les paires existantes et les transactions fractionnées restent inchangées.",
+    "missing": "La catégorie sélectionnée est indisponible. Choisissez-en une autre pour activer l’attribution automatique.",
+    "off": "Désactivé",
+    "empty": "Sans catégorie uniquement",
+    "always": "Toujours"
+  },
   "accessTokens": {
     "title": "Jetons d'accès",
     "description": "Les jetons d'accès personnels permettent à des scripts et à d'autres applications d'appeler l'API en votre nom. Un jeton ne fonctionne que sur les données de l'espace de travail où il a été créé, avec votre rôle actuel dans celui-ci.",

@@ -167,7 +167,12 @@ export type WorkspaceKind = 'personal' | 'business'
 /** A suspended workspace is read and exported, never changed (ADR 0052). */
 export type WorkspaceStatus = 'active' | 'suspended'
 
+export type TransferCategoryMode = 'disabled' | 'uncategorized_only' | 'always'
+
 export interface Workspace {
+  transfer_category_mode?: TransferCategoryMode
+  transfer_category_id?: string | null
+  transfer_category_missing?: boolean
   id: string
   name: string
   // Widened on purpose: a workspace stored before the current kind list

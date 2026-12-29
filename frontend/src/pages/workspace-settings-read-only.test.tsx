@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
     removeMember: vi.fn(),
     changeRole: vi.fn(),
   },
+  categories: { list: vi.fn() },
   fiscal: { jurisdictions: vi.fn() },
   currencies: { list: vi.fn() },
   auth: { me: vi.fn() },
@@ -86,6 +87,25 @@ describe('WorkspaceSettingsPage without write access', () => {
     api.workspaces.stats.mockResolvedValue({ members: 1, accounts: 0, transactions: 0 })
     api.fiscal.jurisdictions.mockResolvedValue([])
     api.currencies.list.mockResolvedValue([])
+  })
+
+  it('requires an eligible category before enabling assignment for new pairs', async () => {
+    api.categories.list.mockResolvedValue([
+      { id: 'target', name: 'Transfers' },
+      { id: 'ignored', name: 'Excluded', is_ignored: true },
+    ])
+    api.auth.me.mockResolvedValue({})
+    const { user } = renderWithProviders(<WorkspaceSettingsPage />)
+    const save = screen.getByRole('button', { name: t('common.save') })
+    await user.selectOptions(screen.getByRole('combobox', { name: t('transferPolicy.title') }), 'always')
+    expect(save).toBeDisabled()
+    await screen.findByRole('option', { name: 'Transfers' })
+    expect(screen.queryByRole('option', { name: 'Excluded' })).not.toBeInTheDocument()
+    await user.selectOptions(screen.getByRole('combobox', { name: t('transactions.category') }), 'target')
+    await user.click(save)
+    expect(api.workspaces.update).toHaveBeenCalledWith('ws-1', expect.objectContaining({
+      transfer_category_mode: 'always', transfer_category_id: 'target',
+    }))
   })
 
   it('offers saving, inviting and role changes to an owner who can write', async () => {

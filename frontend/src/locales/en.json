@@ -1,4 +1,12 @@
 {
+  "transferPolicy": {
+    "title": "Automatic transfer categories",
+    "hint": "Apply once to each side of newly linked transfers. Existing pairs and split transactions stay unchanged.",
+    "missing": "The selected category is unavailable. Choose another to enable automatic assignment.",
+    "off": "Disabled",
+    "empty": "Uncategorized only",
+    "always": "Always"
+  },
   "accessTokens": {
     "title": "Access tokens",
     "description": "Personal access tokens let scripts and other apps call the API as you. A token works only on data in the workspace it was created in, with your current role there.",

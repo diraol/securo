@@ -268,7 +268,7 @@ export const workspaces = {
   update: async (
     id: string,
     payload: Partial<
-      Pick<Workspace, 'name' | 'icon' | 'color' | 'default_currency' | 'locale'>
+      Pick<Workspace, 'name' | 'icon' | 'color' | 'default_currency' | 'locale' | 'transfer_category_mode' | 'transfer_category_id'>
     > & { tax_jurisdiction?: string | null; timezone?: string | null },
   ): Promise<Workspace> => {
     const { data } = await api.patch(`/workspaces/${id}`, payload)
@@ -1042,6 +1042,15 @@ export const transactions = {
   },
   transferPair: async (transactionId: string): Promise<Transaction | null> => {
     const { data } = await api.get(`/transactions/${transactionId}/transfer-pair`)
+    return data
+  },
+  previewUnlink: async (pairId: string) => {
+    const { data } = await api.get<Array<{
+      transaction_id: string
+      type: 'credit' | 'debit'
+      category_id: string | null
+      has_category_lines: boolean
+    }>>(`/connections/transfers/${pairId}/unlink-preview`)
     return data
   },
   unlinkTransfer: async (pairId: string): Promise<void> => {

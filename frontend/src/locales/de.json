@@ -1,4 +1,12 @@
 {
+  "transferPolicy": {
+    "title": "Automatische Transferkategorien",
+    "hint": "Wird einmal auf jede Seite neu verknüpfter Transfers angewendet. Bestehende Paare und aufgeteilte Transaktionen bleiben unverändert.",
+    "missing": "Die ausgewählte Kategorie ist nicht verfügbar. Wählen Sie eine andere für die automatische Zuordnung.",
+    "off": "Deaktiviert",
+    "empty": "Nur ohne Kategorie",
+    "always": "Immer"
+  },
   "accessTokens": {
     "title": "Zugriffstoken",
     "description": "Mit persönlichen Zugriffstoken können Skripte und andere Apps die API in deinem Namen aufrufen. Ein Token funktioniert nur mit den Daten des Workspaces, in dem es erstellt wurde, und mit deiner aktuellen Rolle dort.",

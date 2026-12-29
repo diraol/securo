@@ -1,4 +1,12 @@
 {
+  "transferPolicy": {
+    "title": "Categorias automáticas de transferências",
+    "hint": "Aplicar uma vez a cada lado das transferências recém-vinculadas. Pares existentes e transações divididas permanecem inalterados.",
+    "missing": "A categoria selecionada está indisponível. Escolha outra para ativar a atribuição automática.",
+    "off": "Desativado",
+    "empty": "Somente sem categoria",
+    "always": "Sempre"
+  },
   "accessTokens": {
     "title": "Tokens de acesso",
     "description": "Tokens de acesso pessoal permitem que scripts e outros apps chamem a API em seu nome. Um token só funciona com os dados do workspace em que foi criado, com o seu papel atual nele.",

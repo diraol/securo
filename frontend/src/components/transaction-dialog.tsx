@@ -743,6 +743,7 @@ function TransactionForm({
       ?? (defaultAccountId ? accounts.find(a => a.id === defaultAccountId)?.currency : undefined)
       ?? userCurrency
   )
+  const [categoryChosen, setCategoryChosen] = useState(false)
   const [categoryId, setCategoryId] = useState(seed?.category_id ?? '')
   const [accountId, setAccountId] = useState(seed?.account_id ?? defaultAccountId ?? '')
   const [notes, setNotes] = useState(seed?.notes ?? '')
@@ -1026,6 +1027,13 @@ function TransactionForm({
   // Unlinking re-reports the other leg, so the pair link is removed only
   // after an explicit confirmation (issue #1160).
   const [unlinkConfirmOpen, setUnlinkConfirmOpen] = useState(false)
+  const preview = useQuery({
+    queryKey: ['transactions', transaction?.transfer_pair_id, 'unlink-preview'],
+    queryFn: () => transactionsApi.previewUnlink(transaction!.transfer_pair_id!),
+    enabled: unlinkConfirmOpen && !!transaction?.transfer_pair_id,
+    gcTime: 0,
+    retry: false,
+  })
 
   const { data: rulesList, isLoading: rulesLoading } = useQuery({
     queryKey: ['rules'],
@@ -1454,6 +1462,10 @@ function TransactionForm({
               ...paybackPayload,
               ...categoryLinesPayload,
             } as TransactionEditPayload
+        // Preserve the link-time snapshot unless this edit deliberately chose a category.
+        if (transaction?.transfer_pair_id && !categoryChosen && categoryId === (transaction.category_id ?? '') && !builtLines) {
+          delete txData.category_id
+        }
         const recurringData = isCreating && isRecurring && recurringOn
           ? { frequency, end_date: endDate || undefined }
           : undefined
@@ -1577,6 +1589,19 @@ function TransactionForm({
                       <AlertTriangle size={14} className="mt-0.5 shrink-0" />
                       <span className="text-xs">{t('transactions.unlinkTransferReportWarning')}</span>
                     </div>
+                    <div aria-live="polite" className="space-y-1 text-sm">
+                      {preview.isError
+                        ? <Button type="button" onClick={() => void preview.refetch()}>{t('common.retry')}</Button>
+                        : preview.isFetching ? t('common.loading') : preview.data?.map(leg => (
+                          <p key={leg.transaction_id}>
+                            {t(leg.type === 'debit' ? 'transactions.transferFromAccount' : 'transactions.transferToAccount')}
+                            {' · '}
+                            {leg.has_category_lines ? t('categoryLines.title') : leg.category_id
+                              ? displayCategories.find(c => c.id === leg.category_id)?.name ?? leg.category_id
+                              : t('transactions.uncategorized')}
+                          </p>
+                        ))}
+                    </div>
                     <DialogFooter>
                       <Button type="button" variant="outline" onClick={() => setUnlinkConfirmOpen(false)}>
                         {t('common.cancel')}
@@ -1584,6 +1609,7 @@ function TransactionForm({
                       <Button
                         type="button"
                         variant="destructive"
+                        disabled={!preview.isSuccess || preview.isFetching || preview.data.length === 0}
                         onClick={() => {
                           setUnlinkConfirmOpen(false)
                           if (transaction?.transfer_pair_id) {
@@ -1940,7 +1966,10 @@ function TransactionForm({
               id={`${id}-category`}
               labelledBy={`${id}-category-label`}
               value={categoryId}
-              onChange={setCategoryId}
+              onChange={value => {
+                setCategoryChosen(true)
+                setCategoryId(value)
+              }}
               categories={displayCategories}
               groups={displayCategoryGroups}
               currentCategory={seed?.category}

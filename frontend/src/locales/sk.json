@@ -1,4 +1,12 @@
 {
+  "transferPolicy": {
+    "title": "Automatické kategórie prevodov",
+    "hint": "Použije sa raz na každú stranu novo prepojených prevodov. Existujúce páry a rozdelené transakcie zostanú nezmenené.",
+    "missing": "Vybraná kategória nie je dostupná. Pre automatické priradenie vyberte inú.",
+    "off": "Vypnuté",
+    "empty": "Iba bez kategórie",
+    "always": "Vždy"
+  },
   "accessTokens": {
     "title": "Prístupové tokeny",
     "description": "Osobné prístupové tokeny umožňujú skriptom a iným aplikáciám volať API vaším menom. Token funguje len s údajmi pracovného priestoru, v ktorom bol vytvorený, a s vašou aktuálnou rolou v ňom.",

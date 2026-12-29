@@ -1,4 +1,12 @@
 {
+  "transferPolicy": {
+    "title": "Automatické kategorie převodů",
+    "hint": "Použije se jednou na každou stranu nově propojených převodů. Existující dvojice a rozdělené transakce zůstanou beze změny.",
+    "missing": "Vybraná kategorie není dostupná. Pro automatické přiřazování vyberte jinou.",
+    "off": "Vypnuto",
+    "empty": "Pouze nezařazené",
+    "always": "Vždy"
+  },
   "accessTokens": {
     "title": "Přístupové tokeny",
     "description": "Osobní přístupové tokeny umožňují skriptům a dalším aplikacím volat API vaším jménem. Token funguje jen s daty pracovního prostoru, ve kterém byl vytvořen, a s vaší aktuální rolí v něm.",

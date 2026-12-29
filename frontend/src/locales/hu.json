@@ -1,4 +1,12 @@
 {
+  "transferPolicy": {
+    "title": "Automatikus átutalási kategóriák",
+    "hint": "Az újonnan összekapcsolt átutalások mindkét oldalára egyszer alkalmazza. A meglévő párok és a felosztott tranzakciók változatlanok maradnak.",
+    "missing": "A kiválasztott kategória nem érhető el. Az automatikus hozzárendeléshez válasszon másikat.",
+    "off": "Kikapcsolva",
+    "empty": "Csak kategória nélkül",
+    "always": "Mindig"
+  },
   "accessTokens": {
     "title": "Hozzáférési tokenek",
     "description": "A személyes hozzáférési tokenekkel szkriptek és más alkalmazások hívhatják az API-t a nevedben. Egy token csak annak a munkaterületnek az adataival működik, ahol létrehozták, az ottani jelenlegi szerepköröddel.",

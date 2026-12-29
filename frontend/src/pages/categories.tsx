@@ -56,7 +56,7 @@ const DEFAULT_GROUP_COLOR = '#6b7280'
 export default function CategoriesPage() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const { canWrite } = useWorkspace()
+  const { canWrite, current, refresh } = useWorkspace()
   const [catDialogOpen, setCatDialogOpen] = useState(false)
   const [editingCat, setEditingCat] = useState<Category | null>(null)
   const [formIcon, setFormIcon] = useState('circle-help')
@@ -177,6 +177,7 @@ export default function CategoriesPage() {
       categoriesApi.delete(id, transferToId),
     onSuccess: (_data, variables) => {
       invalidateAll()
+      if (current?.transfer_category_id === variables.id) void refresh({ background: true })
       setDeletingCategory(null)
       setTransferringCategory(null)
       // A transfer rewrites transactions, budgets, recurring entries and

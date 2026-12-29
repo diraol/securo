@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useDateLocale } from '@/hooks/use-display-locale'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { auth as authApi, currencies as currenciesApi, fiscal as fiscalApi, workspaces as workspacesApi } from '@/lib/api'
+import { categories as categoriesApi, auth as authApi, currencies as currenciesApi, fiscal as fiscalApi, workspaces as workspacesApi } from '@/lib/api'
 import { useTimezones } from '@/hooks/use-timezone'
 import { TimezoneSelect } from '@/components/timezone-select'
 import { useAuth } from '@/contexts/auth-context'
@@ -48,7 +48,7 @@ import { AccountantExportSection } from '@/components/accountant-export'
 import { SUPPORTED_LANGS } from '@/lib/i18n'
 import { countryFlag } from '@/lib/country-flag'
 import { countryName } from '@/lib/country-name'
-import type { WorkspaceInvitation, WorkspaceKind, WorkspaceMember, WorkspaceRole } from '@/types'
+import type { TransferCategoryMode, WorkspaceInvitation, WorkspaceKind, WorkspaceMember, WorkspaceRole } from '@/types'
 
 function labelForRole(role: WorkspaceRole, t: (key: string) => string): string {
   return {
@@ -98,6 +98,16 @@ export default function WorkspaceSettingsPage() {
   const { user: currentUser, updateUser } = useAuth()
   const queryClient = useQueryClient()
 
+  const [mode, setMode] = useState<TransferCategoryMode>('disabled')
+  const [target, setTarget] = useState('')
+  const choices = useQuery({
+    queryKey: ['categories', current?.id, 'transfer-policy'],
+    queryFn: () => categoriesApi.list(),
+    enabled: !!current && canEdit && mode !== 'disabled',
+  })
+  const eligible = choices.data?.filter(c => !c.is_hidden && !c.is_ignored) ?? []
+  const policyChanged = mode !== (current?.transfer_category_mode ?? 'disabled')
+    || (mode !== 'disabled' && target !== current?.transfer_category_id)
   const [editName, setEditName] = useState('')
   const [editCurrency, setEditCurrency] = useState('')
   const [editLocale, setEditLocale] = useState('')
@@ -113,11 +123,13 @@ export default function WorkspaceSettingsPage() {
   const [removeTarget, setRemoveTarget] = useState<WorkspaceMember | null>(null)
   const [archiveOpen, setArchiveOpen] = useState(false)
 
-  const formKey = JSON.stringify([current?.id, current?.name, current?.default_currency, current?.locale, current?.tax_jurisdiction, current?.timezone, current?.icon, current?.color])
+  const formKey = JSON.stringify([current?.id, current?.transfer_category_mode, current?.transfer_category_id, current?.name, current?.default_currency, current?.locale, current?.tax_jurisdiction, current?.timezone, current?.icon, current?.color])
   const [previousFormKey, setPreviousFormKey] = useState<string | null>(null)
   if (formKey !== previousFormKey) {
     setPreviousFormKey(formKey)
     if (current) {
+      setMode(current.transfer_category_mode ?? 'disabled')
+      setTarget(current.transfer_category_id ?? '')
       setEditName(current.name)
       setEditCurrency(current.default_currency)
       setEditLocale(current.locale ?? '')
@@ -179,6 +191,10 @@ export default function WorkspaceSettingsPage() {
       if (!current) throw new Error('No workspace')
       return workspacesApi.update(current.id, {
         name: editName,
+        ...(policyChanged ? {
+          transfer_category_mode: mode,
+          transfer_category_id: mode === 'disabled' ? null : target,
+        } : {}),
         default_currency: editCurrency,
         locale: editLocale || (null as unknown as string),
         tax_jurisdiction: editJurisdiction || null,
@@ -407,7 +423,7 @@ export default function WorkspaceSettingsPage() {
           {canEdit && (
             <Button
               onClick={() => updateMutation.mutate()}
-              disabled={updateMutation.isPending}
+              disabled={updateMutation.isPending || (policyChanged && mode !== 'disabled' && !eligible.some(c => c.id === target))}
               className="rounded-lg"
               size="sm"
             >
@@ -568,6 +584,30 @@ export default function WorkspaceSettingsPage() {
             </div>
           </div>
         </div>
+        {canEdit && (
+          <fieldset className="space-y-3 rounded-xl border bg-card p-6">
+            <legend className="px-1 font-semibold">{t('transferPolicy.title')}</legend>
+            <p className="text-sm text-muted-foreground">{t('transferPolicy.hint')}</p>
+            {current?.transfer_category_missing && <p role="alert">{t('transferPolicy.missing')}</p>}
+            <select className="w-full rounded-md border bg-card p-2 text-sm"
+              aria-label={t('transferPolicy.title')} value={mode}
+              onChange={e => setMode(e.target.value as TransferCategoryMode)}>
+              <option value="disabled">{t('transferPolicy.off')}</option>
+              <option value="uncategorized_only">{t('transferPolicy.empty')}</option>
+              <option value="always">{t('transferPolicy.always')}</option>
+            </select>
+            {mode !== 'disabled' && (
+              choices.isError
+                ? <Button variant="outline" onClick={() => void choices.refetch()}>{t('common.retry')}</Button>
+                : <select className="w-full rounded-md border bg-card p-2 text-sm"
+                    aria-label={t('transactions.category')} value={target} disabled={choices.isPending}
+                    onChange={e => setTarget(e.target.value)}>
+                    <option value="">{t(choices.isPending ? 'common.loading' : 'categoryLines.pickCategory')}</option>
+                    {eligible.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+            )}
+          </fieldset>
+        )}
       </section>
 
       {/* Members card */}
