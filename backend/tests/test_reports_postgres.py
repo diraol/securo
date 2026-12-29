@@ -142,9 +142,13 @@ async def test_income_expenses_has_category_trend(client, auth_headers, test_tra
         assert sum(point["value"] for point in item["series"]) == pytest.approx(expected)
 
 
+@pytest.mark.parametrize("mode", ["disabled", "uncategorized_only", "always"])
 async def test_income_expenses_excludes_transfers(
-    client, auth_headers, session, test_account, test_transactions,
+    client, auth_headers, session, test_account, test_transactions, test_workspace, test_categories, mode
 ):
+    test_workspace.transfer_category_mode = mode
+    test_workspace.transfer_category_id = test_categories[0].id if mode != "disabled" else None
+    await session.commit()
     before = await client.get("/api/reports/income-expenses", headers=auth_headers)
     assert before.status_code == 200
     destination = await client.post(
@@ -167,6 +171,7 @@ async def test_income_expenses_excludes_transfers(
     legs = list(await session.scalars(select(Transaction).where(Transaction.transfer_pair_id.is_not(None))))
     assert len(legs) == 2
     assert {leg.amount for leg in legs} == {Decimal("500")}
+    assert {leg.category_id for leg in legs} == {test_workspace.transfer_category_id}
     response = await client.get("/api/reports/income-expenses", headers=auth_headers)
     assert response.status_code == 200
     assert response.json()["summary"]["breakdowns"] == before.json()["summary"]["breakdowns"]

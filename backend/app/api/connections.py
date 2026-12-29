@@ -38,7 +38,8 @@ from app.schemas.bank_connection import (
     ReconnectTokenRequest,
     ReconnectTokenResponse,
 )
-from app.services import connection_service, quota_service
+from app.schemas.transaction import TransferUnlinkPreview
+from app.services import connection_service, quota_service, transfer_category_service
 from app.services.transfer_detection_service import detect_transfer_pairs, unlink_transfer_pair
 
 router = APIRouter(prefix="/api/connections", tags=["connections"])
@@ -446,6 +447,18 @@ async def detect_transfers(
     pairs_created = await detect_transfer_pairs(session, ctx.workspace.id)
     await session.commit()
     return {"pairs_created": pairs_created}
+
+
+@router.get("/transfers/{pair_id}/unlink-preview")
+async def preview_unlink_transfer(
+    pair_id: uuid.UUID,
+    ctx: WorkspaceContext = Depends(current_workspace),
+    session: AsyncSession = Depends(get_async_session),
+) -> list[TransferUnlinkPreview]:
+    plan = await transfer_category_service.unlink_plan(session, ctx.workspace.id, pair_id)
+    if not plan:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transfer pair not found")
+    return [preview for _, preview in plan]
 
 
 @router.delete("/transfers/{pair_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -160,6 +160,11 @@ class Transaction(Base):
     raw_data: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     import_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("import_logs.id"), nullable=True)
     transfer_pair_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
+    # Only present when pairing changed this leg. The previous category is a
+    # historical id, so it may outlive the category without blocking deletion.
+    transfer_category_pair_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
+    transfer_category_previous_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
+    transfer_category_assigned_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
     # True on both legs of a cross-currency transfer whose destination amount
     # the user typed in, instead of letting it be converted at the market rate.
     # Both amounts are then observed facts, so editing one leg must not
@@ -352,6 +357,11 @@ class Transaction(Base):
     reimbursement_role = cast(Optional[str], None)
     reimbursement_net = cast(Optional[Decimal], None)
     reimbursement_unallocated = cast(Optional[Decimal], None)
+
+    def clear_transfer_category(self) -> None:
+        self.transfer_category_pair_id = None
+        self.transfer_category_previous_id = None
+        self.transfer_category_assigned_id = None
 
 
 def provider_category_text(value: object) -> Optional[str]:

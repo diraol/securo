@@ -115,8 +115,11 @@ async def _credit(
 
 
 async def test_two_creations_racing_for_one_counterpart_never_leave_an_orphan(
-    session: AsyncSession, postgres_sessions, test_user, test_workspace, monkeypatch
+    session: AsyncSession, postgres_sessions, test_user, test_workspace, monkeypatch, test_categories
 ):
+    test_workspace.transfer_category_mode = "always"
+    test_workspace.transfer_category_id = test_categories[0].id
+    await session.commit()
     checking = await _account(session, test_user.id, test_workspace.id, "Race A")
     savings = await _account(session, test_user.id, test_workspace.id, "Race B")
     other = await _account(session, test_user.id, test_workspace.id, "Race C")
@@ -186,6 +189,8 @@ async def test_two_creations_racing_for_one_counterpart_never_leave_an_orphan(
         by_pair: dict[uuid.UUID, list[str]] = defaultdict(list)
         for row in rows:
             if row.transfer_pair_id is not None:
+                assert row.category_id == test_categories[0].id
+                assert row.transfer_category_pair_id == row.transfer_pair_id
                 by_pair[row.transfer_pair_id].append(str(row.id))
 
         # Exactly one pair, and it holds exactly the two legs that share it.
@@ -194,6 +199,8 @@ async def test_two_creations_racing_for_one_counterpart_never_leave_an_orphan(
 
         loser = next(row for row in rows if row.transfer_pair_id is None)
         assert loser.id != debit.id
+        assert loser.category_id is None
+        assert loser.transfer_category_pair_id is None
 
         # The losing credit is not silently gone: it sits in the review queue
         # as a doubtful match against the debit that was taken from it.

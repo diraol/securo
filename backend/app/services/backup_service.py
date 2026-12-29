@@ -1536,6 +1536,14 @@ def _prepare_model_data(
             # Provider wallet identities are user-scoped. A restored copy has
             # no live provider connection and must not collide with the source.
             rewritten = None
+        elif model is Transaction and key == "transfer_category_pair_id" and value is not None:
+            # A snapshot belongs to the same pair as the leg, including in
+            # copies where the pair has been assigned a new grouping id.
+            rewritten = id_maps.groupings.get((table_name, "transfer_pair_id"), {}).get(str(value))
+        elif model is Transaction and key in {
+            "transfer_category_previous_id", "transfer_category_assigned_id"
+        } and value is not None:
+            rewritten = id_maps.by_table.get("categories", {}).get(str(value))
         elif value is not None and (table_name, key) in id_maps.groupings:
             rewritten = id_maps.groupings[(table_name, key)][str(value)]
         elif key == "connection_id" and "connection_id" in columns:

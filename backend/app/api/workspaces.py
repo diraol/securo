@@ -33,6 +33,7 @@ from app.services import (
     invitation_service,
     module_service,
     quota_service,
+    transfer_category_service,
     workspace_service,
     workspace_status_service,
 )
@@ -173,6 +174,10 @@ async def update_workspace(
         raise HTTPException(status_code=404, detail="Workspace not found")
     if timezone is not None and not is_valid_timezone(timezone):
         raise HTTPException(status_code=400, detail="Invalid IANA timezone")
+    try:
+        await transfer_category_service.update_policy(session, workspace, updates)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     for key, value in updates.items():
         setattr(workspace, key, value)
     # Changing the workspace currency follows through to the acting

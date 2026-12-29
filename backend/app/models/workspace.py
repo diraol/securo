@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 # workspace's accounts and categories were built on, not a label. A
 # workspace that turns out to be the wrong kind is a new workspace.
 WorkspaceKind = Literal["personal", "business"]
+TransferCategoryMode = Literal["disabled", "uncategorized_only", "always"]
 WORKSPACE_KINDS: tuple[str, ...] = get_args(WorkspaceKind)
 
 # Whether a workspace can be written to (ADR 0052). Set by an instance
@@ -49,6 +50,13 @@ class Workspace(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(100))
     kind: Mapped[str] = mapped_column(String(30), default="personal", server_default="personal")
+    transfer_category_mode: Mapped[TransferCategoryMode] = mapped_column(
+        String(20), default="disabled", server_default="disabled"
+    )
+    transfer_category_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
+    transfer_category_missing: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
     # The human who originally created the workspace. Distinct from
     # `owner` role membership — ownership can transfer via the members
     # table, but this field records the creator for audit.

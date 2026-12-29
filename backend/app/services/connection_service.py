@@ -151,7 +151,7 @@ from app.services.rule_service import (
 )
 from app.services.card_mirror_service import ignore_mirrored_card_charges
 from app.services.card_refund_service import link_card_refunds
-from app.services.transfer_detection_service import detect_transfer_pairs
+from app.services.transfer_detection_service import detect_transfer_pairs, unlink_transfer_pair
 from app.services.fx_rate_service import (
     ACCOUNT_AMOUNT_FROM_BANK,
     ACCOUNT_AMOUNT_FROM_USER,
@@ -12452,14 +12452,9 @@ async def delete_connection(
             Transaction.transfer_pair_id.isnot(None),
         )
     )
-    await session.execute(
-        update(Transaction)
-        .where(
-            Transaction.workspace_id == workspace_id,
-            Transaction.transfer_pair_id.in_(pair_ids),
-        )
-        .values(transfer_pair_id=None)
-    )
+    for pair_id in (await session.scalars(pair_ids.distinct())).all():
+        if pair_id is not None:
+            await unlink_transfer_pair(session, workspace_id, pair_id)
 
     await session.delete(connection)
     await session.flush()

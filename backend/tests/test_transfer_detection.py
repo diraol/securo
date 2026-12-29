@@ -63,6 +63,37 @@ async def _add_txn(
 
 
 @pytest.mark.asyncio
+async def test_always_preserves_an_ignored_category_and_undo_is_once_per_leg(
+    session, test_user, test_workspace, test_categories
+):
+    from app.services import transfer_category_service
+
+    checking = await _make_account(session, test_user.id, "Checking")
+    savings = await _make_account(session, test_user.id, "Savings")
+    debit = await _add_txn(session, test_user.id, checking.id, 500, "debit", date.today())
+    credit = await _add_txn(session, test_user.id, savings.id, 500, "credit", date.today())
+    ignored, original, target = test_categories
+    ignored.is_ignored = True
+    debit.category_id = ignored.id
+    credit.category_id = original.id
+    test_workspace.transfer_category_mode = "always"
+    test_workspace.transfer_category_id = target.id
+    await session.commit()
+    assert await detect_transfer_pairs(session, test_workspace.id) == 1
+    await session.commit()
+    assert debit.category_id == ignored.id
+    assert debit.transfer_category_pair_id is None
+    assert credit.category_id == target.id
+    pair_id = credit.transfer_pair_id
+    assert pair_id is not None
+    await transfer_category_service.link_pair(session, test_workspace.id, pair_id, (debit, credit))
+    await unlink_transfer_pair(session, test_workspace.id, pair_id)
+    await session.commit()
+    assert credit.category_id == original.id
+    assert debit.category_id == ignored.id
+
+
+@pytest.mark.asyncio
 async def test_detect_basic_pair(session: AsyncSession, test_user, test_workspace):
     """Detects a simple debit-credit pair across two accounts."""
     acc1 = await _make_account(session, test_user.id, "Account A")
@@ -465,14 +496,29 @@ async def test_a_same_amount_chain_through_one_account_is_paired(session, test_u
 
 
 @pytest.mark.asyncio
-async def test_a_chain_arriving_in_one_sync_is_paired(session, test_user, test_workspace):
+@pytest.mark.parametrize("mode", ["disabled", "uncategorized_only", "always"])
+async def test_a_chain_arriving_in_one_sync_is_paired(
+    session, test_user, test_workspace, test_categories, mode
+):
     rows = await _chain(session, test_user.id)
+    original, target = [cat.id for cat in test_categories[:2]]
+    rows["a_out"].category_id = original
+    test_workspace.transfer_category_mode = mode
+    test_workspace.transfer_category_id = target if mode != "disabled" else None
+    await session.commit()
 
     pairs = await detect_transfer_pairs(
         session, test_workspace.id, candidate_ids=[row.id for row in rows.values()]
     )
     await session.commit()
     assert pairs == 2
+    assert rows["a_out"].category_id == (target if mode == "always" else original)
+    assert rows["b_in"].category_id == (None if mode == "disabled" else target)
+    assert await detect_transfer_pairs(session, test_workspace.id) == 0
+    await unlink_transfer_pair(session, test_workspace.id, rows["a_out"].transfer_pair_id)
+    await session.commit()
+    assert rows["a_out"].category_id == original
+    assert rows["b_in"].category_id is None
 
 
 @pytest.mark.asyncio

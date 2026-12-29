@@ -138,6 +138,163 @@ async def _transfer(client: AsyncClient, auth_headers, accounts, description: st
     return response.json()
 
 
+async def _set_transfer_category(client, headers, workspace, mode, category):
+    response = await client.patch(
+        f"/api/workspaces/{workspace.id}",
+        headers=headers,
+        json={"transfer_category_mode": mode, "transfer_category_id": category},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["disabled", "uncategorized_only", "always"])
+async def test_transfer_category_after_rules_and_undo(
+    client, auth_headers, manual_accounts, test_workspace, test_categories, mode,
+):
+    travel, transfers = [str(cat.id) for cat in test_categories[:2]]
+    await _create_rule(
+        client, auth_headers, name="Travel",
+        conditions=[{"field": "type", "op": "equals", "value": "debit"}],
+        actions=[{"op": "set_category", "value": travel}],
+    )
+    await _set_transfer_category(client, auth_headers, test_workspace, mode, transfers)
+    before = [await _balance(client, auth_headers, a["id"]) for a in manual_accounts]
+    data = await _transfer(client, auth_headers, manual_accounts, "Move money")
+    assert data["debit"]["category_id"] == (transfers if mode == "always" else travel)
+    assert data["credit"]["category_id"] == (None if mode == "disabled" else transfers)
+    after = [await _balance(client, auth_headers, a["id"]) for a in manual_accounts]
+    assert after == [before[0] - Decimal("500"), before[1] + Decimal("500")]
+
+    # The settings apply only to new pairs. Unlink still uses the original
+    # per-leg history, including the uncategorized credit.
+    await _set_transfer_category(client, auth_headers, test_workspace, "disabled", None)
+    path = f"/api/connections/transfers/{data['transfer_pair_id']}"
+    preview = await client.get(f"{path}/unlink-preview", headers=auth_headers)
+    assert preview.status_code == 200, preview.text
+    assert preview.json() == [
+        {"transaction_id": data["debit"]["id"], "type": "debit",
+         "category_id": travel, "has_category_lines": False},
+        {"transaction_id": data["credit"]["id"], "type": "credit",
+         "category_id": None, "has_category_lines": False},
+    ]
+    assert (await client.delete(path, headers=auth_headers)).status_code == 204
+    for row in preview.json():
+        saved = await client.get(f"/api/transactions/{row['transaction_id']}", headers=auth_headers)
+        assert saved.json()["category_id"] == row["category_id"]
+        assert saved.json()["transfer_pair_id"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("edit", ["same", "different", "bulk", "both", "rule"])
+async def test_explicit_category_wins_on_unlink(
+    client, auth_headers, manual_accounts, test_workspace, test_categories, session, edit,
+):
+    from app.models.rule import Rule
+    from app.services.rule_service import apply_single_rule
+
+    target, different = [str(cat.id) for cat in test_categories[:2]]
+    await _set_transfer_category(client, auth_headers, test_workspace, "always", target)
+    pair = await _transfer(client, auth_headers, manual_accounts, "Move money")
+    debit, credit = pair["debit"]["id"], pair["credit"]["id"]
+    change = await client.patch(
+        f"/api/transactions/{debit}", headers=auth_headers, json={"notes": "Unrelated"}
+    )
+    assert change.status_code == 200, change.text
+    chosen = different if edit == "different" else target
+    if edit == "bulk":
+        change = await client.patch(
+            "/api/transactions/bulk-categorize", headers=auth_headers,
+            json={"transaction_ids": [credit], "category_id": chosen},
+        )
+    elif edit == "rule":
+        rule = Rule(
+            user_id=test_workspace.created_by_user_id, workspace_id=test_workspace.id,
+            name="Credit", is_active=True, conditions_op="and",
+            conditions=[{"field": "type", "op": "equals", "value": "credit"}],
+            actions=[{"op": "set_category", "value": chosen}],
+        )
+        assert await apply_single_rule(
+            session, test_workspace.id, rule, overwrite_existing_categories=True
+        ) == 1
+    else:
+        change = await client.patch(
+            f"/api/transactions/{credit}", headers=auth_headers,
+            json={"category_id": chosen, "apply_to_transfer_pair": edit == "both"},
+        )
+    assert change.status_code == 200, change.text
+    path = f"/api/connections/transfers/{pair['transfer_pair_id']}"
+    assert (await client.delete(path, headers=auth_headers)).status_code == 204
+    for leg, expected in ((debit, target if edit == "both" else None), (credit, chosen)):
+        saved = await client.get(f"/api/transactions/{leg}", headers=auth_headers)
+        assert saved.json()["category_id"] == expected
+
+
+@pytest.mark.asyncio
+async def test_transfer_category_deleted_and_relinked(
+    client, auth_headers, test_workspace, test_categories, manual_accounts,
+):
+    previous, target, replacement = [str(cat.id) for cat in test_categories]
+    await _set_transfer_category(client, auth_headers, test_workspace, "always", target)
+    anchor = await client.post(
+        "/api/transactions", headers=auth_headers,
+        json={"account_id": manual_accounts[0]["id"], "description": "Travel",
+              "amount": "25", "date": "2025-02-01", "type": "debit", "category_id": previous},
+    )
+    pair = await client.post(
+        f"/api/transactions/{anchor.json()['id']}/create-counterpart", headers=auth_headers,
+        json={"to_account_id": manual_accounts[1]["id"]},
+    )
+    assert pair.status_code == 201, pair.text
+    data = pair.json()
+    assert data["debit"]["category_id"] == data["credit"]["category_id"] == target
+    assert (await client.delete(f"/api/categories/{previous}", headers=auth_headers)).status_code == 204
+    path = f"/api/connections/transfers/{data['transfer_pair_id']}"
+    assert (await client.delete(path, headers=auth_headers)).status_code == 204
+    for leg in ("debit", "credit"):
+        row = await client.get(f"/api/transactions/{data[leg]['id']}", headers=auth_headers)
+        assert row.json()["category_id"] is None
+    assert (await client.delete(f"/api/categories/{target}", headers=auth_headers)).status_code == 204
+    workspace = (await client.get("/api/workspaces/current", headers=auth_headers)).json()
+    assert workspace["transfer_category_mode"] == "disabled"
+    assert workspace["transfer_category_id"] is None
+    assert workspace["transfer_category_missing"] is True
+    settings = await _set_transfer_category(
+        client, auth_headers, test_workspace, "uncategorized_only", replacement
+    )
+    assert settings["transfer_category_missing"] is False
+    relink = await client.post(
+        "/api/transactions/link-transfer", headers=auth_headers,
+        json={"transaction_ids": [data["debit"]["id"], data["credit"]["id"]]},
+    )
+    assert relink.status_code == 200, relink.text
+    assert relink.json()["transfer_pair_id"] != data["transfer_pair_id"]
+    assert relink.json()["debit"]["category_id"] == relink.json()["credit"]["category_id"] == replacement
+
+
+@pytest.mark.asyncio
+async def test_transfer_policy_requires_owner_and_eligible_target(
+    client, auth_headers, viewer_auth_headers, test_workspace, test_categories,
+):
+    path = f"/api/workspaces/{test_workspace.id}"
+    target = test_categories[0]
+    body = {"transfer_category_mode": "always", "transfer_category_id": str(target.id)}
+    assert (await client.patch(path, headers=viewer_auth_headers, json=body)).status_code == 403
+    for value in (None, str(uuid.uuid4())):
+        response = await client.patch(
+            path, headers=auth_headers, json={**body, "transfer_category_id": value}
+        )
+        assert response.status_code == 400
+    for flag in ("is_ignored", "is_hidden"):
+        category = await client.patch(
+            f"/api/categories/{target.id}", headers=auth_headers, json={flag: True}
+        )
+        assert category.status_code == 200, category.text
+        assert (await client.patch(path, headers=auth_headers, json=body)).status_code == 400
+        await client.patch(f"/api/categories/{target.id}", headers=auth_headers, json={flag: False})
+
+
 @pytest.mark.asyncio
 async def test_create_transfer_applies_rules_to_each_leg(
     client: AsyncClient, auth_headers, manual_accounts, test_categories,

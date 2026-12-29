@@ -436,6 +436,8 @@ def apply_rule_actions(
             if is_transfer_leg and category_id in ignored_category_ids:
                 continue
             tx.category_id = category_id
+            if is_transfer_leg:
+                tx.clear_transfer_category()
             category_already_set = True
 
         elif op == "set_description":

@@ -83,6 +83,36 @@ async def _pair_ids(session: AsyncSession) -> dict[str, uuid.UUID | None]:
 
 
 @pytest.mark.asyncio
+async def test_pair_and_category_change_roll_back_together(
+    session, test_user, test_workspace, test_categories, monkeypatch
+):
+    from app.services import transfer_category_service
+
+    checking = await _account(session, test_user.id, test_workspace.id, "Checking")
+    savings = await _account(session, test_user.id, test_workspace.id, "Savings")
+    debit = await _insert(session, test_user.id, checking, "10", "debit", app_today())
+    credit = await _insert(session, test_user.id, savings, "10", "credit", app_today())
+    test_workspace.transfer_category_mode = "always"
+    test_workspace.transfer_category_id = test_categories[0].id
+    await session.commit()
+    link = transfer_category_service.link_pair
+
+    async def fail_after_assignment(*args, **kwargs):
+        await link(*args, **kwargs)
+        await session.flush()
+        raise RuntimeError("Interrupted link")
+
+    monkeypatch.setattr(transfer_category_service, "link_pair", fail_after_assignment)
+    with pytest.raises(RuntimeError, match="Interrupted link"):
+        await _link_pair(session, test_workspace.id, debit, credit)
+    for leg in (debit, credit):
+        await session.refresh(leg)
+        assert leg.transfer_pair_id is None
+        assert leg.transfer_category_pair_id is None
+        assert leg.category_id is None
+
+
+@pytest.mark.asyncio
 async def test_a_claim_on_a_leg_already_taken_writes_nothing(
     session: AsyncSession, test_user, test_workspace
 ):

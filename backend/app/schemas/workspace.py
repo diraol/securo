@@ -4,11 +4,14 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from app.models.workspace import WorkspaceKind
+from app.models.workspace import TransferCategoryMode, WorkspaceKind
 
 
 class WorkspaceRead(BaseModel):
     id: uuid.UUID
+    transfer_category_mode: TransferCategoryMode = "disabled"
+    transfer_category_id: Optional[uuid.UUID] = None
+    transfer_category_missing: bool = False
     name: str
     # Deliberately a bare `str` on the way out: reads must not blow up on
     # a row that predates the current kind list. Writes are validated.
@@ -60,6 +63,8 @@ class WorkspaceCreate(BaseModel):
 
 
 class WorkspaceUpdate(BaseModel):
+    transfer_category_mode: TransferCategoryMode = "disabled"
+    transfer_category_id: Optional[uuid.UUID] = None
     # No `kind` here on purpose: it is fixed at creation. See
     # `models.workspace.WorkspaceKind`.
     name: Optional[str] = Field(default=None, min_length=1, max_length=100)

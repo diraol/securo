@@ -1,6 +1,6 @@
 # backend/app/services/rule_service.py
 import uuid
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -993,6 +993,7 @@ _PREVIEW_COLUMNS = (
     Transaction.hide_from_dashboard,
     Transaction.has_category_lines,
     Transaction.transfer_pair_id,
+    Transaction.transfer_category_pair_id,
 )
 
 
@@ -1020,6 +1021,7 @@ def _rule_preview(transaction: Transaction, *, include_raw_data: bool = True) ->
         hide_from_dashboard=transaction.hide_from_dashboard,
         has_category_lines=bool(transaction.has_category_lines),
         transfer_pair_id=transaction.transfer_pair_id,
+        transfer_category_pair_id=transaction.transfer_category_pair_id,
         raw_data=transaction.raw_data if include_raw_data else None,
     )
 
@@ -1618,6 +1620,7 @@ def _rule_effect_state(tx: Transaction) -> tuple:
     """
     return (
         tx.category_id,
+        tx.transfer_category_pair_id,
         tx.payee_id,
         tx.description,
         tx.original_description,
@@ -1868,6 +1871,23 @@ async def preview_rule(
     )
 
 
+async def _lock_transfer_categories(
+    session: AsyncSession, workspace_id: uuid.UUID, transactions: Sequence[Transaction]
+) -> None:
+    # A same-category rule still clears undo. If unlink won the race,
+    # evaluate the rule against the restored category instead. Only legs
+    # carrying an assignment need this lock, even for a whole-history run.
+    ids = [tx.id for tx in transactions if tx.transfer_category_pair_id is not None]
+    if ids:
+        await session.execute(
+            select(Transaction)
+            .where(Transaction.workspace_id == workspace_id, Transaction.id.in_(ids))
+            .order_by(Transaction.id)
+            .with_for_update(of=Transaction)
+            .execution_options(populate_existing=True)
+        )
+
+
 async def apply_single_rule(
     session: AsyncSession,
     workspace_id: uuid.UUID,
@@ -1897,6 +1917,10 @@ async def apply_single_rule(
     transactions = result.scalars().all()
     conditions = rule.conditions or []
     actions = rule.actions or []
+    if overwrite_existing_categories and any(
+        _rule_item_value(a, "op") == "set_category" for a in actions
+    ):
+        await _lock_transfer_categories(session, workspace_id, transactions)
 
     assignable_categories = await get_assignable_category_ids(session, workspace_id)
     existing_payees = await get_existing_rule_payee_ids(session, [rule])
@@ -1942,16 +1966,7 @@ async def apply_single_rule(
         setattr(tx, rule_asset_links.PENDING_LINKS, None)
         rule_asset_links.keep_pending(tx, _link_action(actions))
         to_link.append(tx)
-        before = (
-            tx.category_id,
-            tx.payee_id,
-            tx.description,
-            tx.original_description,
-            tx.description_is_rule_managed,
-            tx.notes,
-            tx.is_ignored,
-            tx.hide_from_dashboard,
-        )
+        before = _rule_effect_state(tx)
         apply_rule_actions(
             actions,
             tx,
@@ -1963,16 +1978,7 @@ async def apply_single_rule(
             existing_payee_ids=existing_payees,
             ignored_category_ids=transfer_unsafe_categories,
         )
-        after = (
-            tx.category_id,
-            tx.payee_id,
-            tx.description,
-            tx.original_description,
-            tx.description_is_rule_managed,
-            tx.notes,
-            tx.is_ignored,
-            tx.hide_from_dashboard,
-        )
+        after = _rule_effect_state(tx)
         if await share_by_rule(session, tx, rule, tell=False):
             shared.append(tx)
             changed.add(tx.id)
@@ -2010,6 +2016,10 @@ async def apply_all_rules(
         .order_by(Rule.priority, Rule.id)
     )
     rules = rules_result.scalars().all()
+    if any(
+        _rule_item_value(a, "op") == "set_category" for rule in rules for a in rule.actions or []
+    ):
+        await _lock_transfer_categories(session, workspace_id, transactions)
 
     assignable_categories = await get_assignable_category_ids(session, workspace_id)
     existing_payees = await get_existing_rule_payee_ids(session, rules)

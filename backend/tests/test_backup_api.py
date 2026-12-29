@@ -409,6 +409,9 @@ async def test_new_workspace_restore_preserves_grouping_and_avoids_user_scoped_c
     source_pair_id = uuid.uuid4()
     test_transactions[0].transfer_pair_id = source_pair_id
     test_transactions[1].transfer_pair_id = source_pair_id
+    test_transactions[0].transfer_category_pair_id = source_pair_id
+    test_transactions[0].transfer_category_previous_id = test_transactions[1].category_id
+    test_transactions[0].transfer_category_assigned_id = test_transactions[0].category_id
 
     recurring = RecurringTransaction(
         user_id=test_user.id,
@@ -582,6 +585,11 @@ async def test_new_workspace_restore_preserves_grouping_and_avoids_user_scoped_c
     assert len(restored_transactions) == 2
     assert restored_transactions[0].transfer_pair_id == restored_transactions[1].transfer_pair_id
     assert restored_transactions[0].transfer_pair_id != source_pair_id
+    restored_leg = next(tx for tx in restored_transactions if tx.transfer_category_pair_id)
+    other_leg = next(tx for tx in restored_transactions if tx is not restored_leg)
+    assert restored_leg.transfer_category_pair_id == restored_leg.transfer_pair_id
+    assert restored_leg.transfer_category_assigned_id == restored_leg.category_id
+    assert restored_leg.transfer_category_previous_id == other_leg.category_id
     assert len(restored_suggestions) == 2
     assert restored_suggestions[0].group_id == restored_suggestions[1].group_id
     assert restored_suggestions[0].group_id != source_suggestion_group_id

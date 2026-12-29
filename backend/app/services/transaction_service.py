@@ -79,6 +79,7 @@ from app.services import (
     reimbursement_service,
     rule_asset_links,
     split_service,
+    transfer_category_service,
 )
 from app.services.account_service import get_account, get_running_balances
 from app.services.primary_restamp_service import RATE_SCALE, typed_primary_amount
@@ -2033,7 +2034,7 @@ async def get_transaction(
         )
     )
     if for_update:
-        query = query.with_for_update(of=Transaction)
+        query = query.with_for_update(of=Transaction).execution_options(populate_existing=True)
     result = await session.execute(query)
     transaction = result.scalar_one_or_none()
     if transaction:
@@ -2432,6 +2433,9 @@ async def create_transfer(
     # in `create_transaction`; the engine keeps both legs in their balances.
     await apply_rules_to_transaction(session, user_id, debit_tx)
     await apply_rules_to_transaction(session, user_id, credit_tx)
+    await transfer_category_service.link_pair(
+        session, workspace_id, transfer_pair_id, (debit_tx, credit_tx)
+    )
 
     # Stamp primary amounts on both
     await stamp_primary_amount(session, user_id, debit_tx)
@@ -2601,6 +2605,8 @@ async def link_existing_as_transfer(
             Transaction.id.in_(transaction_ids),
             Transaction.workspace_id == workspace_id,
         )
+        .order_by(Transaction.id)
+        .execution_options(populate_existing=True)
         .with_for_update()
     )
     txns = list(result.scalars().all())
@@ -2622,9 +2628,7 @@ async def link_existing_as_transfer(
     if types != {"debit", "credit"}:
         raise ValueError("Transactions must be one debit and one credit")
 
-    transfer_pair_id = uuid.uuid4()
-    for tx in txns:
-        tx.transfer_pair_id = transfer_pair_id
+    await transfer_category_service.link_pair(session, workspace_id, uuid.uuid4(), txns)
 
     await session.commit()
     for tx in txns:
@@ -2710,7 +2714,9 @@ async def create_transfer_counterpart(
     session.add(counterpart_tx)
 
     # Link the anchor into the pair; reports exclude transfer_pair_id.
-    anchor.transfer_pair_id = transfer_pair_id
+    await transfer_category_service.link_pair(
+        session, workspace_id, transfer_pair_id, (anchor, counterpart_tx)
+    )
 
     await session.flush()
     await stamp_primary_amount(session, user_id, counterpart_tx)
@@ -2952,6 +2958,8 @@ async def _apply_update_to_row(
         if key in fx_keys:
             continue
         setattr(tx, key, value)
+    if "category_id" in update_data:
+        tx.clear_transfer_category()
     account_moved = tx.account_id != previous_account_id
     if account_moved:
         # The old account's figure means nothing in the new one; NULL until a
@@ -3038,9 +3046,11 @@ async def _apply_update_to_row(
     if tx.transfer_pair_id and (requested_cascade_fields or should_cascade_category):
         paired = await session.execute(
             select(Transaction).where(
+                Transaction.workspace_id == tx.workspace_id,
                 Transaction.transfer_pair_id == tx.transfer_pair_id,
                 Transaction.id != tx.id,
             )
+            .execution_options(populate_existing=True)
         )
         paired_tx = paired.scalar_one_or_none()
         if paired_tx:
@@ -3048,6 +3058,7 @@ async def _apply_update_to_row(
                 requested_cascade_fields -= {"amount", "date"}
             if should_cascade_category:
                 paired_tx.category_id = tx.category_id
+                paired_tx.clear_transfer_category()
             # When the user typed both amounts, neither is a conversion of the
             # other: correcting one leg leaves the amount that actually landed
             # on the other account untouched. Re-converting here would throw
@@ -3768,7 +3779,12 @@ async def bulk_update_category(
     for row in held:
         _mark_user_edited_hold(row, {"category_id": category_id})
     result = await session.execute(
-        update(Transaction).where(*target).values(category_id=category_id)
+        update(Transaction).where(*target).values(
+            category_id=category_id,
+            transfer_category_pair_id=None,
+            transfer_category_previous_id=None,
+            transfer_category_assigned_id=None,
+        )
     )
     if commit:
         await session.commit()

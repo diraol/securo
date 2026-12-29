@@ -552,6 +552,13 @@ class DescriptionSuggestion(BaseModel):
     payee_id: Optional[uuid.UUID] = None
 
 
+class TransferUnlinkPreview(BaseModel):
+    transaction_id: uuid.UUID
+    type: TransactionType
+    category_id: Optional[uuid.UUID]
+    has_category_lines: bool
+
+
 class TransferRead(BaseModel):
     debit: TransactionRead
     credit: TransactionRead

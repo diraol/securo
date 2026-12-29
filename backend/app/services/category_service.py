@@ -16,6 +16,7 @@ from app.models.category_group import CategoryGroup
 from app.models.recurring_transaction import RecurringTransaction
 from app.models.rule import Rule
 from app.models.transaction import Transaction
+from app.models.workspace import Workspace
 from app.models.recurring_transaction_category_line import RecurringTransactionCategoryLine
 from app.models.transaction_category_line import TransactionCategoryLine
 from app.schemas.category import CategoryCreate, CategoryUpdate
@@ -692,13 +693,20 @@ async def _transfer_category_references(
 ) -> None:
     """Point everything that used one category at another, without committing."""
     for model in (Transaction, RecurringTransaction):
+        values = {"category_id": destination_id}
+        if model is Transaction:
+            values.update(
+                transfer_category_pair_id=None,
+                transfer_category_previous_id=None,
+                transfer_category_assigned_id=None,
+            )
         await session.execute(
             sa_update(model)
             .where(
                 model.workspace_id == workspace_id,
                 model.category_id == category_id,
             )
-            .values(category_id=destination_id)
+            .values(**values)
         )
     await _move_category_lines(session, workspace_id, category_id, destination_id)
     await _merge_budgets(session, workspace_id, category_id, destination_id)
@@ -757,6 +765,11 @@ async def delete_category(
     rules are moved first, in the same transaction as the deletion, so the
     history survives and nothing is left pointing at an id that is gone.
     """
+    # Serialize with workspace settings before locking the category. A new
+    # policy cannot point at this id between clearing the setting and deletion.
+    await session.execute(
+        select(Workspace.id).where(Workspace.id == workspace_id).with_for_update()
+    )
     category = await get_category(session, category_id, workspace_id)
     if not category:
         return False
@@ -827,6 +840,15 @@ async def delete_category(
             )
 
     try:
+        await session.execute(
+            sa_update(Workspace)
+            .where(Workspace.id == workspace_id, Workspace.transfer_category_id == category_id)
+            .values(
+                transfer_category_mode="disabled",
+                transfer_category_id=None,
+                transfer_category_missing=True,
+            )
+        )
         await session.delete(category)
         await session.commit()
     except IntegrityError as exc:

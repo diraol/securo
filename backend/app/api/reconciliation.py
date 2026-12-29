@@ -67,6 +67,7 @@ from app.services import (
     reconciliation_service,
     reconciliation_suggestion_service as suggestions,
     reimbursement_service,
+    transfer_category_service,
 )
 from app.services.module_service import resolve_modules
 
@@ -534,6 +535,7 @@ async def _settle(
             )
             .order_by(Transaction.id)
             .with_for_update(of=Transaction)
+            .execution_options(populate_existing=True)
         )
         by_id = {leg.id: leg for leg in locked.scalars().all()}
         moved = by_id.get(row.transaction_id)
@@ -571,9 +573,7 @@ async def _settle(
                     "suggestion_stale",
                     "These transactions changed since we asked. Check them again.",
                 )
-        pair_id = uuid.uuid4()
-        for leg in legs:
-            leg.transfer_pair_id = pair_id
+        await transfer_category_service.link_pair(session, ctx.workspace.id, uuid.uuid4(), legs)
         return
 
     if row.expectation_kind == "invoice":

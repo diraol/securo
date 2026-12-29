@@ -310,8 +310,9 @@ async def test_a_card_purchase_is_not_a_transfer_and_is_not_even_asked_about(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["disabled", "uncategorized_only", "always"])
 async def test_paying_the_card_bill_is_a_transfer_and_still_links(
-    session: AsyncSession, test_user, ws
+    session: AsyncSession, test_user, ws, test_categories, mode
 ):
     """The direction that is real, and the reason the exclusion is not
     "anything touching a card".
@@ -332,6 +333,9 @@ async def test_paying_the_card_bill_is_a_transfer_and_still_links(
         amount="1240.00", kind="credit", when=TODAY + timedelta(days=1),
         description="PAGAMENTO RECEBIDO",
     )
+    ws.transfer_category_mode = mode
+    ws.transfer_category_id = test_categories[0].id if mode != "disabled" else None
+    await session.commit()
 
     assert await detect_transfer_pairs(session, ws.id) == 1
     await session.commit()
@@ -339,6 +343,28 @@ async def test_paying_the_card_bill_is_a_transfer_and_still_links(
     await session.refresh(received)
     assert paid.transfer_pair_id is not None
     assert paid.transfer_pair_id == received.transfer_pair_id
+    assert paid.category_id == received.category_id == ws.transfer_category_id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["disabled", "uncategorized_only", "always"])
+async def test_accepting_a_transfer_uses_current_category_policy(
+    client, auth_headers, session, test_user, ws, test_categories, mode
+):
+    _, _, arrival = await _same_day_pair(session, test_user, ws)
+    assert await detect_transfer_pairs(session, ws.id) == 0
+    await session.commit()
+    pending = (await _pending(session, ws.id))[0]
+    ws.transfer_category_mode = mode
+    ws.transfer_category_id = test_categories[0].id if mode != "disabled" else None
+    await session.commit()
+    response = await client.post(
+        f"/api/reconciliation/suggestions/{pending.id}/accept", headers=auth_headers
+    )
+    assert response.status_code == 200, response.text
+    await session.refresh(arrival)
+    assert arrival.transfer_pair_id is not None
+    assert arrival.category_id == ws.transfer_category_id
 
 
 # ---------------------------------------------------------------------------

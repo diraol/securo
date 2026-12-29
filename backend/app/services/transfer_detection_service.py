@@ -63,6 +63,7 @@ from app.models.mortgage_payment_allocation import (
 )
 from app.models.transaction import CARD_REFUND, Transaction
 from app.services import asset_income_service, reconciliation_policy, reimbursement_service
+from app.services import transfer_category_service
 from app.services import reconciliation_rule_service as rule_service
 from app.services import reconciliation_suggestion_service as suggestions
 from app.services.reconciliation_engine import (
@@ -348,6 +349,7 @@ async def _link_pair(
                     Transaction.workspace_id == workspace_id,
                     Transaction.id.in_(legs),
                     Transaction.transfer_pair_id.is_(None),
+                    Transaction.has_category_lines.is_(False),
                 )
                 .values(transfer_pair_id=pair_id)
                 # The guard is the database's: whether each row still
@@ -357,6 +359,9 @@ async def _link_pair(
             )
             if cast(CursorResult, result).rowcount != 2:
                 raise _PairTaken
+            await transfer_category_service.link_pair(
+                session, workspace_id, pair_id, (first, second), refresh_categories=True
+            )
     except _PairTaken:
         return None
     # The write did not go through the unit of work, so tell the objects
@@ -754,15 +759,9 @@ async def unlink_transfer_pair(
     pair_id: uuid.UUID,
 ) -> int:
     """Remove a transfer pair link. Returns number of transactions unlinked."""
-    result = await session.execute(
-        select(Transaction).where(
-            Transaction.workspace_id == workspace_id,
-            Transaction.transfer_pair_id == pair_id,
-        )
-    )
-    transactions = list(result.scalars().all())
-
-    for tx in transactions:
+    plan = await transfer_category_service.unlink_plan(session, workspace_id, pair_id, lock=True)
+    for tx, preview in plan:
+        tx.category_id = preview.category_id
+        tx.clear_transfer_category()
         tx.transfer_pair_id = None
-
-    return len(transactions)
+    return len(plan)
