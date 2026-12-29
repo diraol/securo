@@ -42,9 +42,11 @@ async def pending_transaction(session, test_user, test_account) -> Transaction:
 
 
 async def test_post_today_marks_pending_posted_and_dates_it_today(
-    client: AsyncClient, auth_headers, session, pending_transaction: Transaction
+    client: AsyncClient, auth_headers, session, test_categories, pending_transaction: Transaction
 ):
     tx = pending_transaction
+    tx.category_id = test_categories[0].id
+    await session.commit()
     assert tx.status == "pending"
     assert tx.date != app_today(), "fixture must start on a different day than today"
 
@@ -52,6 +54,8 @@ async def test_post_today_marks_pending_posted_and_dates_it_today(
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["status"] == "posted"
+    assert body["category"]["id"] == str(test_categories[0].id)
+    assert body["splits"] == []
     assert body["date"] == app_today().isoformat()
 
     await session.refresh(tx)

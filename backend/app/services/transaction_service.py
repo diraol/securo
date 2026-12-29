@@ -4195,8 +4195,9 @@ async def post_transaction_today(
         await link_posted_row(session, transaction)
 
     await session.commit()
-    await session.refresh(transaction)
-    return transaction
+    # Transfer detection may have refreshed the row without its relationships.
+    # Load the complete response before leaving the async session.
+    return await get_transaction(session, transaction_id, workspace_id)
 
 
 async def _restamp_posted_leg(
