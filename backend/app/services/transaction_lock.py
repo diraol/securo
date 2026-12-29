@@ -58,14 +58,15 @@ async def lock_edit(
         if before.transfer_pair_id is not None:
             targets.append(Transaction.transfer_pair_id == before.transfer_pair_id)
         attempt = await session.begin_nested()
-        await session.execute(
-            select(Transaction.id)
-            .where(Transaction.workspace_id == workspace_id, or_(*targets))
-            .order_by(Transaction.id)
-            .with_for_update()
+        query = select(Transaction.id).where(
+            Transaction.workspace_id == workspace_id, or_(*targets)
         )
+        locked = set(await session.scalars(query.order_by(Transaction.id).with_for_update()))
         after = (await session.execute(anchor)).one_or_none()
-        if after is None or after == before:
+        if after is None or (
+            after == before
+            and (before.installment_series_id is None or locked.issuperset(await session.scalars(query)))
+        ):
             await attempt.commit()
             return
         await attempt.rollback()

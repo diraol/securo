@@ -139,6 +139,8 @@ async def test_pairing_and_unlinking(client, auth_headers, session, test_workspa
     headers = {**auth_headers, "If-Match": paired.headers["etag"]}
     assert (await client.patch(path, headers=headers, json={"amount": "99"})).status_code == 409
     assert (await client.delete(path, headers=headers)).status_code == 409
+    same = await client.patch(path, headers=headers, json={"description": paired.json()["description"]})
+    assert same.status_code == 200
     pair_id = uuid.UUID(paired.json()["transfer_pair_id"])
     assert await transfer_detection_service.unlink_transfer_pair(session, ws, pair_id) == 2
     await session.commit()

@@ -3258,7 +3258,7 @@ async def preview_transfer_cascade(
                 Transaction.workspace_id == tx.workspace_id,
                 Transaction.transfer_pair_id == tx.transfer_pair_id,
                 Transaction.id != tx.id,
-            )
+            ).execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
     if paired_tx is None:
@@ -3407,6 +3407,8 @@ async def update_transaction(
     *,
     condition: IfMatch | None = None,
 ) -> Optional[Transaction]:
+    if condition is not None and condition.ctx.user_id != user_id:
+        raise PermissionError("Transaction editor does not match the caller")
     transaction = await _for_edit(session, transaction_id, workspace_id, condition)
     if not transaction:
         return None
@@ -3520,10 +3522,7 @@ async def update_transaction(
             ) is not None
         ):
             raise TransactionCascade()
-        if transaction.transfer_pair_id and (
-            {"amount", "date", "description", "notes"} & update_data.keys()
-            or (apply_to_transfer_pair and "category_id" in update_data)
-        ):
+        if await preview_transfer_cascade(session, transaction, update_data, apply_to_transfer_pair):
             raise TransactionCascade()
 
     # Validate every scoped row before any mutation, including unsplitting.

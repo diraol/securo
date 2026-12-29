@@ -2160,6 +2160,7 @@ async def restore_backup_bytes(
                 )
                 if "transactions" in names:
                     target_workspace.restore_generation += 1
+                    await session.flush()
                 # A backup from before migration 169 with no transactions in it
                 # says nothing of the credits the workspace keeps: the flag its
                 # categories have now does.

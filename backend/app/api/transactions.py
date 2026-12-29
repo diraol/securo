@@ -822,6 +822,8 @@ async def delete_transaction(
             session, transaction_id, ctx.workspace.id, apply_to,
             condition=IfMatch(ctx, if_match) if if_match is not None else None,
         )
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
     except TransactionStale as e:
         raise HTTPException(status_code=412, detail=str(e)) from e
     except TransactionCascade as e:

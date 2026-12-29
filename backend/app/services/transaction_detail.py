@@ -9,8 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.currency import normalize_currency_code
 from app.core.money import as_stored_amount
-from app.core.workspace_context import WorkspaceContext
+from app.core.workspace_context import WorkspaceContext, resolve_workspace
 from app.models.transaction import Transaction
+from app.models.user import User
+from app.models.workspace import Workspace, WorkspaceMember
 from app.schemas.transaction import TransactionRead
 from app.services.asset_income_service import links_for
 from app.services.module_service import ModuleId, resolve_modules
@@ -209,12 +211,23 @@ class IfMatch:
     values: list[str]
 
     async def check(self, session: AsyncSession, tx: Transaction, generation: int) -> None:
-        self.ctx.require_write()
-        if self.ctx.id != tx.workspace_id:
+        if self.ctx.id != tx.workspace_id or not self.ctx.token_grants("transactions:write"):
             raise PermissionError("Workspace access denied")
+        # The request may have waited behind a restore, a currency switch
+        # or a membership change. Re-resolve against the current objects,
+        # preserving the token's narrower view of the transaction.
+        user = await session.get(User, self.ctx.user_id, populate_existing=True)
+        if user is None or not user.is_active:
+            raise PermissionError("Account access denied")
+        await session.get(Workspace, self.ctx.id, populate_existing=True)
+        if self.ctx.member.id is not None:
+            await session.get(WorkspaceMember, self.ctx.member.id, populate_existing=True)
+        ctx = await resolve_workspace(str(self.ctx.id), user, session)
+        ctx.token_scopes = self.ctx.token_scopes
+        ctx.require_write()
         value = ",".join(self.values)
         if value.strip(" 	") == "*":
             return
-        detail = await render(session, self.ctx, tx, generation)
+        detail = await render(session, ctx, tx, generation)
         if not _matches(value, detail.etag):
             raise TransactionStale("The transaction changed. Read it again before editing.")

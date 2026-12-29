@@ -768,6 +768,21 @@ async def detect_transfer_pairs(
         pair = links.get(tx_id)
         if pair is not None and pair == links.get(other_id):
             continue
+        if prelocked:
+            # Inserting a suggestion also checks its transaction FK. Keep
+            # this pass from waiting on an earlier UUID after an edit held
+            # its anchor. A later scan can reconsider a busy pair.
+            available = await session.scalars(
+                select(Transaction.id)
+                .where(
+                    Transaction.workspace_id == workspace_id,
+                    Transaction.id.in_([tx_id, other_id]),
+                )
+                .order_by(Transaction.id)
+                .with_for_update(read=True, key_share=True, skip_locked=True)
+            )
+            if len(available.all()) != 2:
+                continue
         if decision.port == "linked":
             # Wanted to link and could not: the other leg named somebody
             # else, or never answered. Asking is what is left, and it is
