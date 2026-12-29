@@ -23,6 +23,8 @@ from app.schemas.transaction_split import (
 )
 from app.services.group_service import _visible_predicate
 
+from app.services.transaction_lock import lock_parent
+
 _CENT = Decimal("0.01")
 
 
@@ -133,6 +135,8 @@ async def replace_splits(
     """
     if payload is None:
         return
+
+    await lock_parent(session, transaction)
 
     # Always start by clearing existing splits — replace semantics keep
     # the create/update paths trivially consistent.

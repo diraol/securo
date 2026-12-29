@@ -309,7 +309,7 @@ app.add_middleware(
     allow_headers=["*"],
     # A frontend on another origin reads the session handed back after a
     # password change (ADR 0063).
-    expose_headers=[SESSION_TOKEN_HEADER],
+    expose_headers=[SESSION_TOKEN_HEADER, "ETag"],
 )
 
 

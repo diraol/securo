@@ -32,6 +32,7 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 
 from app.core import row_security
+from app.core.workspace_context import WorkspaceContext
 from app.core.app_clock import app_today
 from app.core.currency import check_transaction_currency, same_currency
 from app.core.money import (
@@ -97,6 +98,8 @@ from app.services.rule_service import (
     share_by_rule,
     settle_rows_by_rule,
 )
+from app.services.transaction_detail import Detail, IfMatch, TransactionCascade, render
+from app.services.transaction_lock import hold_generation, lock_edit
 from app.services.transfer_detection_service import detect_transfer_pairs
 from app.services.fx_rate_service import (
     ACCOUNT_AMOUNT_FROM_BANK,
@@ -2031,7 +2034,9 @@ async def get_transaction(
             selectinload(Transaction.category),
             selectinload(Transaction.payee_entity),
             selectinload(Transaction.splits),
+            selectinload(Transaction.category_lines),
         )
+        .execution_options(populate_existing=True)
     )
     if for_update:
         query = query.with_for_update(of=Transaction)
@@ -2040,13 +2045,48 @@ async def get_transaction(
     if transaction:
         count_result = await session.execute(
             select(func.count(TransactionAttachment.id)).where(
-                TransactionAttachment.transaction_id == transaction.id
+                TransactionAttachment.transaction_id == transaction.id,
+                TransactionAttachment.workspace_id == workspace_id,
             )
         )
         transaction.attachment_count = count_result.scalar_one()
         transaction.payee_name = transaction.payee_entity.name if transaction.payee_entity else None
+        # A previous list or detail read can leave unmapped annotations on
+        # the same identity. Only the fields of this detail belong here.
+        for field in (
+            "is_shared", "viewer_share", "group_id", "parent_owner_name", "settled_by",
+            "running_balance", "running_balance_primary", "reporting_date",
+            "matched_amount", "matched_amount_primary", "reimbursed_part",
+            "reimbursed_part_primary", "reimbursement_excess",
+        ):
+            transaction.__dict__.pop(field, None)
+        transaction.reimbursement_role = None
+        transaction.reimbursement_net = None
+        transaction.reimbursement_unallocated = None
         await reimbursement_service.annotate(session, [transaction])
     return transaction
+
+
+async def get_detail(
+    session: AsyncSession, ctx: WorkspaceContext, transaction_id: uuid.UUID
+) -> Detail | None:
+    generation = await hold_generation(session, ctx.id)
+    tx = await get_transaction(session, transaction_id, ctx.id)
+    return await render(session, ctx, tx, generation) if tx is not None else None
+
+
+async def _for_edit(
+    session: AsyncSession,
+    transaction_id: uuid.UUID,
+    workspace_id: uuid.UUID,
+    condition: IfMatch | None,
+) -> Transaction | None:
+    generation = await hold_generation(session, workspace_id)
+    await lock_edit(session, workspace_id, transaction_id)
+    tx = await get_transaction(session, transaction_id, workspace_id, for_update=True)
+    if tx is not None and condition is not None:
+        await condition.check(session, tx, generation)
+    return tx
 
 
 @_rates_with_the_write
@@ -2156,7 +2196,7 @@ async def create_transaction(
     # synced one does (#1798). The new row is the only candidate, so two
     # rows that were already there are never paired on the strength of a
     # third one arriving.
-    await detect_transfer_pairs(session, workspace_id, candidate_ids=[transaction.id])
+    await detect_transfer_pairs(session, workspace_id, candidate_ids=[transaction.id], prelocked=True)
     # Shared only now, so a row the step above paired as a transfer is not;
     # linked to a holding only now for the same reason.
     if data.splits is None:
@@ -2602,7 +2642,9 @@ async def link_existing_as_transfer(
             Transaction.id.in_(transaction_ids),
             Transaction.workspace_id == workspace_id,
         )
+        .order_by(Transaction.id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     txns = list(result.scalars().all())
     if len(txns) != 2:
@@ -2834,6 +2876,7 @@ async def _get_series_transactions(
     if apply_to == "future" and tx.installment_number is not None:
         conditions.append(Transaction.installment_number >= tx.installment_number)
     query = select(Transaction).where(*conditions).order_by(Transaction.installment_number)
+    query = query.execution_options(populate_existing=True)
     if for_update:
         query = query.with_for_update()
     result = await session.execute(query)
@@ -2860,7 +2903,7 @@ async def _resync_installment_series_total(
         select(Transaction).where(
             Transaction.workspace_id == workspace_id,
             Transaction.installment_series_id == tx.installment_series_id,
-        )
+        ).execution_options(populate_existing=True)
     )
     siblings = list(result.scalars().all())
     if not siblings:
@@ -3039,9 +3082,10 @@ async def _apply_update_to_row(
     if tx.transfer_pair_id and (requested_cascade_fields or should_cascade_category):
         paired = await session.execute(
             select(Transaction).where(
+                Transaction.workspace_id == tx.workspace_id,
                 Transaction.transfer_pair_id == tx.transfer_pair_id,
                 Transaction.id != tx.id,
-            )
+            ).execution_options(populate_existing=True)
         )
         paired_tx = paired.scalar_one_or_none()
         if paired_tx:
@@ -3211,6 +3255,7 @@ async def preview_transfer_cascade(
     paired_tx = (
         await session.execute(
             select(Transaction).where(
+                Transaction.workspace_id == tx.workspace_id,
                 Transaction.transfer_pair_id == tx.transfer_pair_id,
                 Transaction.id != tx.id,
             )
@@ -3359,8 +3404,10 @@ async def update_transaction(
     workspace_id: uuid.UUID,
     user_id: uuid.UUID,
     data: TransactionUpdate,
+    *,
+    condition: IfMatch | None = None,
 ) -> Optional[Transaction]:
-    transaction = await get_transaction(session, transaction_id, workspace_id, for_update=True)
+    transaction = await _for_edit(session, transaction_id, workspace_id, condition)
     if not transaction:
         return None
 
@@ -3407,6 +3454,7 @@ async def update_transaction(
         if transaction.transfer_pair_id:
             paired_result = await session.execute(
                 select(Transaction).where(
+                    Transaction.workspace_id == workspace_id,
                     Transaction.transfer_pair_id == transaction.transfer_pair_id,
                     Transaction.id != transaction.id,
                 )
@@ -3454,6 +3502,29 @@ async def update_transaction(
         scoped_update = {
             k: v for k, v in update_data.items() if k in installment_scoped_fields
         }
+
+    if condition is not None:
+        if len(rows) > 1 and (scoped_update or lines_payload is not None):
+            raise TransactionCascade()
+        if (
+            _is_installment(transaction)
+            and "amount" in update_data
+            and update_data["amount"] != transaction.amount
+            and await session.scalar(
+                select(Transaction.id).where(
+                    Transaction.workspace_id == workspace_id,
+                    Transaction.installment_series_id == transaction.installment_series_id,
+                    Transaction.id != transaction.id,
+                    Transaction.source != "sync",
+                ).limit(1)
+            ) is not None
+        ):
+            raise TransactionCascade()
+        if transaction.transfer_pair_id and (
+            {"amount", "date", "description", "notes"} & update_data.keys()
+            or (apply_to_transfer_pair and "category_id" in update_data)
+        ):
+            raise TransactionCascade()
 
     # Validate every scoped row before any mutation, including unsplitting.
     # Mortgage principal entries remain owned by their payment breakdown.
@@ -3660,9 +3731,16 @@ async def update_transaction(
         # alone are never linked on the strength of another one being edited.
         if transfer_candidate_ids:
             await session.flush()
-            await detect_transfer_pairs(
-                session, workspace_id, candidate_ids=transfer_candidate_ids
-            )
+            try:
+                await detect_transfer_pairs(
+                    session, workspace_id, candidate_ids=transfer_candidate_ids,
+                    single_row_only=condition is not None, prelocked=True,
+                )
+            except TransactionCascade:
+                # Detection needs the proposed values in the database. Undo
+                # the flushed edit and its dependent writes before returning.
+                await session.rollback()
+                raise
 
         # A payback is checked against the amount saved above, in the same commit.
         from app.services import settlement_service
@@ -3682,6 +3760,7 @@ async def update_transaction(
                 reached += (
                     await session.execute(
                         select(Transaction).where(
+                            Transaction.workspace_id == workspace_id,
                             Transaction.transfer_pair_id.in_(pair_ids),
                             Transaction.id.notin_([row.id for row in rows]),
                         )
@@ -4035,6 +4114,7 @@ async def bulk_add_to_group(
         .order_by(Transaction.id)
         .with_for_update(of=Transaction)
         .options(selectinload(Transaction.splits))
+        .execution_options(populate_existing=True)
     )
     txs = txs_result.scalars().all()
 
@@ -4074,7 +4154,7 @@ async def post_transaction_today(
     rejected. No other field is touched, and the transaction must belong to
     the given workspace.
     """
-    transaction = await get_transaction(session, transaction_id, workspace_id)
+    transaction = await _for_edit(session, transaction_id, workspace_id, None)
     if not transaction:
         return None
     if transaction.source == "sync":
@@ -4111,7 +4191,7 @@ async def post_transaction_today(
     if previous_date != today:
         # As an edit of the date does: on its new day it may be a transfer's
         # other leg, which a linked credit can no longer become.
-        await detect_transfer_pairs(session, workspace_id, candidate_ids=[transaction.id])
+        await detect_transfer_pairs(session, workspace_id, candidate_ids=[transaction.id], prelocked=True)
     if was_pending:
         await link_posted_row(session, transaction)
 
@@ -4261,12 +4341,14 @@ async def delete_transaction(
     transaction_id: uuid.UUID,
     workspace_id: uuid.UUID,
     apply_to: str = "this",
+    *,
+    condition: IfMatch | None = None,
 ) -> bool:
     """Delete a transaction. For rows in an installment series, ``apply_to``
     may be "future" (this row + all later installments) or "all" (every row
     in the series); otherwise only the single row is removed. Paired transfer
     legs are cascade-deleted as before. Returns False when not found."""
-    transaction = await get_transaction(session, transaction_id, workspace_id, for_update=True)
+    transaction = await _for_edit(session, transaction_id, workspace_id, condition)
     if not transaction:
         return False
 
@@ -4290,14 +4372,18 @@ async def delete_transaction(
         if row.transfer_pair_id:
             paired_result = await session.execute(
                 select(Transaction).where(
+                    Transaction.workspace_id == workspace_id,
                     Transaction.transfer_pair_id == row.transfer_pair_id,
                     Transaction.id != row.id,
-                )
+                ).execution_options(populate_existing=True)
             )
             paired_tx = paired_result.scalar_one_or_none()
             if paired_tx and paired_tx.id not in tx_ids_to_cleanup:
                 tx_ids_to_cleanup.append(paired_tx.id)
                 paired_txs.append(paired_tx)
+
+    if condition is not None and (len(rows) > 1 or paired_txs):
+        raise TransactionCascade()
 
     # Recorded before the files go: a failed record rolls the delete back,
     # and the files must still be there then.

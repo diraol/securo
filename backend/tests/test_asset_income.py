@@ -1554,6 +1554,21 @@ async def test_a_token_reads_each_side_of_a_link_only_with_its_scope(client, aut
         rows = listed["items"] if isinstance(listed, dict) else listed
         assert (next(r for r in rows if r["id"] == credit["id"])["asset_links"] or [{}])[0].get("asset_name") == chip
 
+    # A tag from the broader representation cannot authorize a narrower write.
+    path = f"/api/transactions/{credit['id']}"
+    visible = await client.get(path, headers=both)
+    writer = await _token(client, auth_headers, "transactions:write")
+    hidden = await client.get(path, headers=writer)
+    assert hidden.headers["etag"] != visible.headers["etag"]
+    denied = await client.patch(
+        path, headers={**writer, "If-Match": visible.headers["etag"]}, json={"notes": "a"}
+    )
+    assert denied.status_code == 412
+    saved = await client.patch(
+        path, headers={**writer, "If-Match": hidden.headers["etag"]}, json={"notes": "b"}
+    )
+    assert saved.status_code == 200
+
     # A credit's links and its part are the credit's data.
     for method in ("get", "put"):
         resp = await client.request(

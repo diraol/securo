@@ -534,6 +534,7 @@ async def _settle(
             )
             .order_by(Transaction.id)
             .with_for_update(of=Transaction)
+            .execution_options(populate_existing=True)
         )
         by_id = {leg.id: leg for leg in locked.scalars().all()}
         moved = by_id.get(row.transaction_id)

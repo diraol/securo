@@ -2150,6 +2150,16 @@ async def restore_backup_bytes(
                 workspace_user_ids = {str(target_user_id)}
             else:
                 target_workspace = current_workspace
+                # Take the exclusive side of the detail reader/writer hold
+                # before touching any ledger rows. The generation advances
+                # only if the transaction replacing those rows commits.
+                # FOR NO KEY UPDATE conflicts with FOR SHARE but lets an
+                # ordinary insert finish checking its workspace foreign key.
+                await session.refresh(
+                    target_workspace, ["restore_generation"], with_for_update={"key_share": True}
+                )
+                if "transactions" in names:
+                    target_workspace.restore_generation += 1
                 # A backup from before migration 169 with no transactions in it
                 # says nothing of the credits the workspace keeps: the flag its
                 # categories have now does.

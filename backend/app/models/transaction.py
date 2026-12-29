@@ -320,7 +320,9 @@ class Transaction(Base):
         back_populates="transaction", cascade="all, delete-orphan"
     )
     splits: Mapped[list["TransactionSplit"]] = relationship(
-        back_populates="transaction", cascade="all, delete-orphan"
+        back_populates="transaction",
+        cascade="all, delete-orphan",
+        order_by="(TransactionSplit.created_at, TransactionSplit.id)",
     )
     # Loaded with every transaction: an unsplit row costs one empty IN query,
     # and any response that serializes a row needs its lines.

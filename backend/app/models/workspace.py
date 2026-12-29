@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Literal, Optional, get_args
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -49,6 +49,9 @@ class Workspace(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(100))
     kind: Mapped[str] = mapped_column(String(30), default="personal", server_default="personal")
+    # Lives outside backup payloads. A ledger restore can recreate the same
+    # transaction ids and bytes, but must invalidate the pre-restore tags.
+    restore_generation: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
     # The human who originally created the workspace. Distinct from
     # `owner` role membership — ownership can transfer via the members
     # table, but this field records the creator for audit.

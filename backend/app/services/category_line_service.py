@@ -35,6 +35,8 @@ from app.models.transaction_category_line import TransactionCategoryLine
 from app.models.transaction_split import TransactionSplit
 from app.schemas.transaction_category_line import TransactionCategoryLinesInput
 
+from app.services.transaction_lock import lock_parent
+
 _CENT = Decimal("0.01")
 _HUNDRED = Decimal("100")
 
@@ -226,6 +228,7 @@ async def replace_lines(
     """
     if payload is None:
         return
+    await lock_parent(session, tx)
     await _ensure_lines_loaded(session, tx)
 
     if not payload.lines:
@@ -474,7 +477,10 @@ async def apply_template_split(
     user, a rule or the bank) keeps its category; a split that no longer
     fits (a transfer part on a card credit, too small an amount) is skipped.
     """
-    if not rec.has_category_lines or tx.category_id is not None or tx.has_category_lines:
+    if not rec.has_category_lines:
+        return
+    await lock_parent(session, tx)
+    if tx.category_id is not None or tx.has_category_lines:
         return
     lines = sorted(rec.category_lines, key=lambda line: line.position)
     if len(lines) < 2:

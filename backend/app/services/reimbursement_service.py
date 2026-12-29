@@ -486,7 +486,7 @@ async def annotate(session: AsyncSession, transactions: Iterable[Transaction]) -
                 ReimbursementAllocation.anchor_id.in_(list(rows)),
                 ReimbursementAllocation.counterpart_id.in_(list(rows)),
             )
-        )
+        ).execution_options(populate_existing=True)
     )
     allocations = list(result.scalars().all())
     if not allocations:
@@ -494,7 +494,9 @@ async def annotate(session: AsyncSession, transactions: Iterable[Transaction]) -
     payers = {a.counterpart_id for a in allocations if a.anchor_id in rows} - set(rows)
     every = dict(rows)
     if payers:
-        loaded = await session.execute(select(Transaction).where(Transaction.id.in_(payers)))
+        loaded = await session.execute(
+            select(Transaction).where(Transaction.id.in_(payers)).execution_options(populate_existing=True)
+        )
         every.update({tx.id: tx for tx in loaded.scalars().all()})
 
     paid_back: dict[uuid.UUID, Optional[Decimal]] = {}

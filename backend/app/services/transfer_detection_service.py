@@ -63,6 +63,7 @@ from app.models.mortgage_payment_allocation import (
 )
 from app.models.transaction import CARD_REFUND, Transaction
 from app.services import asset_income_service, reconciliation_policy, reimbursement_service
+from app.services.transaction_detail import TransactionCascade
 from app.services import reconciliation_rule_service as rule_service
 from app.services import reconciliation_suggestion_service as suggestions
 from app.services.reconciliation_engine import (
@@ -280,7 +281,7 @@ async def _pool(
     )
     # The pool never holds a split row, so skip the per-batch line query
     # the relationship would otherwise issue for thousands of rows.
-    query = query.options(noload(Transaction.category_lines))
+    query = query.options(noload(Transaction.category_lines)).execution_options(populate_existing=True)
     if ignored_sources:
         query = query.where(Transaction.source.not_in(ignored_sources))
     if near_dates:
@@ -305,6 +306,8 @@ async def _link_pair(
     workspace_id: uuid.UUID,
     first: Transaction,
     second: Transaction,
+    *,
+    prelocked: bool = False,
 ) -> Optional[uuid.UUID]:
     """Write the shared pair id only when both legs are still free.
 
@@ -327,20 +330,41 @@ async def _link_pair(
     """
     pair_id = uuid.uuid4()
     legs = (first.id, second.id)
+    signals = {leg.id: _as_movement(leg, None) for leg in (first, second)}
     try:
         async with session.begin_nested():
-            await session.execute(
-                select(Transaction.id)
+            # An edit already holds its anchor. Never wait for an earlier
+            # UUID while a manual linker could be waiting for that anchor.
+            locked = await session.scalars(
+                select(Transaction)
                 .where(Transaction.workspace_id == workspace_id, Transaction.id.in_(legs))
                 .order_by(Transaction.id)
-                .with_for_update()
+                .with_for_update(skip_locked=prelocked)
+                .options(noload(Transaction.category_lines))
+                .execution_options(populate_existing=True)
             )
-            backs_payout = await session.scalar(
+            current = locked.all()
+            if len(current) != 2 or any(
+                leg.transfer_pair_id is not None
+                or leg.has_category_lines
+                or _as_movement(leg, None) != signals[leg.id]
+                for leg in current
+            ):
+                raise _PairTaken
+            # Links may have appeared while the lock waited. Read their
+            # predicates in a new statement, after both locks are held.
+            blocked = await session.scalar(
                 select(Transaction.id)
-                .where(Transaction.id.in_(legs), asset_income_service.linked_clause())
+                .where(
+                    Transaction.workspace_id == workspace_id,
+                    Transaction.id.in_(legs),
+                    asset_income_service.linked_clause()
+                    | reimbursement_service.linked_clause()
+                    | exists().where(MortgagePaymentAllocation.payment_transaction_id == Transaction.id),
+                )
                 .limit(1)
             )
-            if backs_payout is not None:
+            if blocked is not None:
                 raise _PairTaken
             result = await session.execute(
                 update(Transaction)
@@ -516,6 +540,9 @@ async def detect_transfer_pairs(
     session: AsyncSession,
     workspace_id: uuid.UUID,
     candidate_ids: Optional[list[uuid.UUID]] = None,
+    *,
+    single_row_only: bool = False,
+    prelocked: bool = False,
 ) -> int:
     """Link the transfers this workspace's rules are sure about.
 
@@ -575,7 +602,8 @@ async def detect_transfer_pairs(
             created = 0
             for batch in batches:
                 created += await detect_transfer_pairs(
-                    session, workspace_id, candidate_ids=batch
+                    session, workspace_id, candidate_ids=batch,
+                    single_row_only=single_row_only, prelocked=prelocked,
                 )
             return created
         near_dates = [day for _row_id, day in candidate_rows]
@@ -680,7 +708,9 @@ async def detect_transfer_pairs(
             # queue is where that gets settled.
             continue
 
-        if await _link_pair(session, workspace_id, tx, other_tx) is None:
+        if single_row_only:
+            raise TransactionCascade()
+        if await _link_pair(session, workspace_id, tx, other_tx, prelocked=prelocked) is None:
             # Another request claimed a leg between our decision and this
             # write. Pass two asks about the pair only while the database
             # still shows both legs free.
@@ -693,7 +723,9 @@ async def detect_transfer_pairs(
         decisions, paired, policy, accounts, involves_new,
         neighbours, {tx.id for tx in examined},
     ):
-        if await _link_pair(session, workspace_id, tx, other_tx) is None:
+        if single_row_only:
+            raise TransactionCascade()
+        if await _link_pair(session, workspace_id, tx, other_tx, prelocked=prelocked) is None:
             continue
         paired.update({tx.id, other_tx.id})
         pairs_created += 1
@@ -759,6 +791,9 @@ async def unlink_transfer_pair(
             Transaction.workspace_id == workspace_id,
             Transaction.transfer_pair_id == pair_id,
         )
+        .order_by(Transaction.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     transactions = list(result.scalars().all())
 
