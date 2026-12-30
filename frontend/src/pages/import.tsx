@@ -731,8 +731,9 @@ function TransactionImportPanel() {
 
           {/* Summary bar */}
           <ImportSummaryBar
+            reviewedClosing={openingToken ? review?.statement?.closing : undefined}
             transactions={reviewTransactions}
-            userCurrency={userCurrency}
+            userCurrency={statement?.currency ?? userCurrency}
             locale={locale}
           />
 
@@ -741,7 +742,7 @@ function TransactionImportPanel() {
             transactions={reviewTransactions}
             categories={categoriesList}
             groups={categoryGroupsList}
-            userCurrency={userCurrency}
+            userCurrency={statement?.currency ?? userCurrency}
             locale={locale}
             dateLocale={dateLocale}
             searchQuery={searchQuery}

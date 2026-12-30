@@ -99,9 +99,12 @@ it('applies a reviewed opening only after an explicit confirmation for the selec
   fireEvent.change(option.closest('select')!, { target: { value: 'account-1' } })
   const toggle = await screen.findByRole('switch', { name: /Apply opening balance/ })
   expect(api.transactions.previewImport).toHaveBeenLastCalledWith(file, { account_id: 'account-1' })
+  const impact = screen.getByText(/Balance impact/).closest('span')!
+  expect(impact.textContent).toMatch(/-€30[.,]00/)
   expect(toggle).not.toBeChecked()
   fireEvent.click(toggle)
   expect(toggle).toBeChecked()
+  expect(impact.textContent).toMatch(/€170[.,]00/)
   fireEvent.click(screen.getByRole('button', { name: /Import 1 transactions/ }))
   await waitFor(() => expect(api.transactions.import).toHaveBeenCalledWith(
     'account-1', expect.any(Array), 'statement.ofx', 'ofx', { opening_token: 'preview-token' },
