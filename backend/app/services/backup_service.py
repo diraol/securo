@@ -68,6 +68,7 @@ from app.models.reconciliation import (
 from app.models.recurring_transaction import RecurringTransaction
 from app.models.recurring_transaction_category_line import RecurringTransactionCategoryLine
 from app.models.rule import Rule
+from app.models.statement_checkpoint import StatementCheckpoint
 from app.models.transaction import Transaction
 from app.models.transaction_attachment import TransactionAttachment
 from app.models.transaction_category_line import TransactionCategoryLine
@@ -189,6 +190,7 @@ RESTORE_ORDER: list[str] = [
     "asset_transactions",
     "asset_split_suggestions",
     "transactions",
+    "statement_checkpoints",
     "transaction_category_lines",
     "mortgage_payment_allocations",
     "reimbursement_allocations",
@@ -245,6 +247,7 @@ MODEL_SPECS: dict[str, EntitySpec] = {
     "asset_transactions": EntitySpec("asset_transactions", AssetTransaction),
     "asset_split_suggestions": EntitySpec("asset_split_suggestions", AssetSplitSuggestion),
     "transactions": EntitySpec("transactions", Transaction),
+    "statement_checkpoints": EntitySpec("statement_checkpoints", StatementCheckpoint),
     "transaction_category_lines": EntitySpec(
         "transaction_category_lines", TransactionCategoryLine
     ),
@@ -362,6 +365,7 @@ DATA_NAMES = [
     "asset_transactions",
     "asset_split_suggestions",
     "transactions",
+    "statement_checkpoints",
     "transaction_category_lines",
     "mortgage_payment_allocations",
     "reimbursement_allocations",
@@ -1571,6 +1575,16 @@ def _prepare_model_data(
                 if value is not None
                 else None
             )
+        elif model is StatementCheckpoint and key == "evidence" and remap:
+            # A deleted movement has no entity in the archive. Keep the same
+            # fresh identity across revisions without leaking the source id.
+            movements = id_maps.by_table.setdefault("transactions", {})
+            rewritten = [
+                {**item, "transaction_id": movements.setdefault(
+                    item["transaction_id"], str(uuid.uuid4())
+                )}
+                for item in value
+            ]
         elif key == "share_token":
             rewritten = None
         elif key == "logo_id":
@@ -1897,6 +1911,7 @@ async def _clear_workspace_entities(
         "reimbursement_allocations",
         "mortgage_payment_allocations",
         "transaction_category_lines",
+        "statement_checkpoints",
         "transactions",
         "invoices",
         "invoice_schedule_terms",

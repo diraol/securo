@@ -413,6 +413,40 @@ export interface SyncResult extends BankConnection {
 
 export type AccountType = 'checking' | 'savings' | 'credit_card' | 'loan' | 'investment' | 'wallet'
 
+export interface StatementMovement {
+  transaction_id: string
+  booked_on: string
+  opening: boolean
+  amount: string | null
+  status: 'posted' | 'pending' | 'ignored' | 'unconverted'
+}
+
+export interface AccountStatement {
+  cutoff: string
+  closing: string
+}
+
+export interface StatementComparison extends AccountStatement {
+  currency: string
+  booked: string | null
+  difference: string | null
+  provider_balance: string | null
+  provisional: boolean
+  movements: StatementMovement[]
+  preview: string | null
+  revision: number
+}
+
+export interface StatementCheckpoint extends AccountStatement {
+  id: string
+  revision: number
+  currency: string
+  user_id: string
+  reviewed_at: string
+  status: 'matched' | 'changed' | 'activity_changed' | 'inconclusive' | 'superseded'
+  evidence: StatementMovement[]
+}
+
 export interface Account {
   id: string
   user_id: string

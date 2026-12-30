@@ -30,6 +30,7 @@ import { TransactionDialog, type TransactionSavePayload } from '@/components/tra
 import { extractApiError } from '@/lib/api-errors'
 import { isConnectionBusy } from '@/lib/sync-failure'
 import { TransferDialog } from '@/components/transfer-dialog'
+import { StatementCheckpoints } from '@/components/statement-checkpoints'
 import { DatePickerInput } from '@/components/ui/date-picker-input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -1120,8 +1121,12 @@ export default function AccountDetailPage() {
               )}
             </div>
           </div>
-          {!account.is_closed && canWrite && (
-            <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
+          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+            {(account.type === 'checking' || account.type === 'savings') && (
+              <StatementCheckpoints key={account.id} account={account} canWrite={canWrite} />
+            )}
+            {!account.is_closed && canWrite && (
+              <>
               {!account.connection_id && account.type !== 'loan' && (
                 <Button variant="outline" size="sm" onClick={() => setAdjustBalanceOpen(true)}>
                   <Scale className="h-4 w-4 me-1" />
@@ -1141,8 +1146,9 @@ export default function AccountDetailPage() {
                 <span className="sm:hidden">{t('common.add')}</span>
                 <span className="hidden sm:inline">{t('transactions.addManual')}</span>
               </Button>
-            </div>
-          )}
+              </>
+            )}
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {isCreditCard ? (

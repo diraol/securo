@@ -73,6 +73,11 @@ _INVOICE_LINES = [{"description": "Consulting", "quantity": 2, "unit_price": "10
 PLACEHOLDER_CHAT = "Contract test"
 
 BODY_OVERRIDES: dict[tuple[str, str], Callable[[dict], Any]] = {
+    # A confirmation needs an earlier comparison. The sweep's fabricated
+    # preview must fail as stale, and unknown accounts must still return 404.
+    ("POST", "/api/statement-checkpoints/{account_id}"): lambda w: {
+        "cutoff": "2026-04-28", "closing": "10.00", "preview": "0" * 64,
+    },
     # Layout items are library ids, which a generated string won't match.
     ("PUT", "/api/ui/layouts/{surface}"): lambda world: {"items": [{"id": "overview"}, {"id": "goals"}]},
     ("POST", "/api/budgets"): lambda w: {

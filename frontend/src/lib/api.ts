@@ -38,6 +38,9 @@ import type {
   AccountBalanceAdjustment,
   AccountBalanceUpdate,
   AccountRunningBalancePoint,
+  AccountStatement,
+  StatementCheckpoint,
+  StatementComparison,
   Collection,
   CreditCardBill,
   LoanBalanceAdjustment,
@@ -709,6 +712,21 @@ export const connections = {
   // asks for them to be deleted too.
   delete: async (id: string, { keepAccounts = true }: { keepAccounts?: boolean } = {}): Promise<void> => {
     await api.delete(`/connections/${id}`, { params: { keep_accounts: keepAccounts } })
+  },
+}
+
+export const statementCheckpoints = {
+  history: async (id: string): Promise<StatementCheckpoint[]> => {
+    const { data } = await api.get(`/statement-checkpoints/${id}`)
+    return data
+  },
+  compare: async (id: string, params: AccountStatement): Promise<StatementComparison> => {
+    const { data } = await api.get(`/statement-checkpoints/${id}/preview`, { params })
+    return data
+  },
+  confirm: async (id: string, body: AccountStatement & { preview: string }): Promise<StatementCheckpoint> => {
+    const { data } = await api.post(`/statement-checkpoints/${id}`, body)
+    return data
   },
 }
 
