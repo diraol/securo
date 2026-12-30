@@ -2322,6 +2322,16 @@
     "hideDefault": "Ocultar grupo predefinido"
   },
   "import": {
+    "statementPeriod": "Extrato de lançamentos efetivados de {{start}} a {{end}}",
+    "statementCalculation": "Saldo final {{closing}} {{currency}} · Movimentação líquida {{net}} {{currency}}",
+    "openingPrinted": "Saldo inicial do extrato de {{opening}} {{currency}} no fim de {{opening_date}}",
+    "openingDerived": "Saldo inicial calculado de {{opening}} {{currency}} no fim de {{opening_date}}",
+    "statementDifference": "Saldo da conta {{balance}} {{currency}} · Extrato menos conta {{difference}} {{currency}}",
+    "opening_unverified": "O arquivo não comprova um extrato único e consistente de lançamentos efetivados. Você ainda pode importar as linhas.",
+    "opening_ineligible": "Para aplicar o saldo inicial, selecione uma nova conta corrente ou poupança manual na moeda do extrato, sem saldo informado nem histórico.",
+    "openingStale": "Revise o extrato novamente antes de aplicar o saldo inicial.",
+    "applyOpening": "Aplicar saldo inicial. Confirmo que o arquivo contém todos os lançamentos efetivados no período.",
+    "openingExcluded": "Inclua todas as linhas para aplicar o saldo inicial.",
     "acceptedFormats": "Formatos aceitos: OFX, CSV, XLSX, QIF, CAMT",
     "downloadTemplate": "Transferir modelo CSV",
     "transactionsImported": "transações importadas",

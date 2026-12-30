@@ -1,5 +1,6 @@
 import json
 import logging
+import uuid
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
@@ -15,7 +16,7 @@ from app.core.workspace_context import (
     current_writable_workspace,
 )
 from app.schemas.transaction import TransactionImportPreview, TransactionImportRequest
-from app.services import account_service, import_service
+from app.services import account_service, import_service, statement_opening
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ async def preview_import(
     inflow_column: Optional[str] = Form(None),
     outflow_column: Optional[str] = Form(None),
     column_mapping: Optional[str] = Form(None),
+    account_id: uuid.UUID | None = Form(None),
     # Read-gated on purpose, and the exception is deliberate rather than an
     # oversight. This is a POST because it takes a file upload, not because
     # it changes anything: it parses the upload and returns what *would* be
@@ -112,6 +114,9 @@ async def preview_import(
     )
 
     return TransactionImportPreview(
+        opening_review=await statement_opening.review(
+            session, ctx.id, ctx.user_id, account_id, content, parsed,
+        ),
         transactions=transactions,
         detected_format=parsed.detected_format,
         csv_columns=parsed.csv_columns,
@@ -132,6 +137,11 @@ async def import_transactions(
     account = await account_service.get_account(session, data.account_id, ctx.workspace.id)
     if not account:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found")
+
+    if data.opening_token and (
+        not data.complete_statement or data.document_extraction_id or not data.detect_duplicates
+    ):
+        raise HTTPException(status_code=409, detail="Confirm the complete statement in a fresh preview.")
 
     if data.document_extraction_id is not None:
         from app.services import document_ai_settings_service, document_extraction_service
@@ -169,7 +179,11 @@ async def import_transactions(
             filename=data.filename, detected_format=data.detected_format,
             detect_duplicates=data.detect_duplicates,
             before_commit=before_commit,
+            opening_token=data.opening_token,
         )
+    except statement_opening.StaleOpening as exc:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail="Review the statement again before applying its opening.") from exc
     except import_service.ImportCategoryNotFound as e:
         # Checked before anything is written: the whole batch is refused.
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

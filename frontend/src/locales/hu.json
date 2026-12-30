@@ -2315,6 +2315,16 @@
     "hideDefault": "Alapértelmezett csoport elrejtése"
   },
   "import": {
+    "statementPeriod": "Könyvelt kivonat kezdete {{start}} vége {{end}}",
+    "statementCalculation": "Záróegyenleg {{closing}} {{currency}} · Nettó forgalom {{net}} {{currency}}",
+    "openingPrinted": "Kivonat szerinti nyitóegyenleg {{opening}} {{currency}} a nap végén {{opening_date}}",
+    "openingDerived": "Számított nyitóegyenleg {{opening}} {{currency}} a nap végén {{opening_date}}",
+    "statementDifference": "Számlaegyenleg {{balance}} {{currency}} · Kivonat mínusz számla {{difference}} {{currency}}",
+    "opening_unverified": "A fájl nem tartalmaz egyetlen egyértelmű kivonatot. A sorok importálhatók.",
+    "opening_ineligible": "Válasszon új kézi folyó- vagy megtakarítási számlát a kivonat pénznemében, megadott egyenleg és előzmény nélkül.",
+    "openingStale": "A nyitóegyenleg alkalmazása előtt ellenőrizze újra a kivonatot.",
+    "applyOpening": "Nyitóegyenleg alkalmazása. Megerősítem, hogy a fájl az időszak összes könyvelt tételét tartalmazza.",
+    "openingExcluded": "A nyitóegyenleg alkalmazásához minden sort vegyen fel.",
     "acceptedFormats": "Támogatott formátumok: OFX, CSV, XLSX, QIF, CAMT",
     "downloadTemplate": "CSV-sablon letöltése",
     "transactionsImported": "tranzakció importálva",

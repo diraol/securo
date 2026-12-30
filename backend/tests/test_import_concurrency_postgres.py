@@ -17,8 +17,10 @@ from sqlalchemy import func, select
 
 from app.models.import_log import ImportLog
 from app.models.transaction import Transaction
+from app.schemas.account import AccountCreate
 from app.schemas.transaction import TransactionImport
-from app.services import import_service
+from app.services import account_service, import_service, statement_opening
+from tests.test_statement_opening import OFX
 
 
 @pytest_asyncio.fixture
@@ -104,6 +106,43 @@ async def test_two_imports_into_one_account_both_land(
         assert [imported for imported, *_ in results] == [3, 3]
 
     assert await _counts(postgres_sessions, test_account.id) == (60, 20)
+
+
+@pytest.mark.asyncio
+async def test_two_first_imports_apply_only_one_opening(
+    postgres_sessions, test_user, test_workspace, monkeypatch,
+):
+    workspace_id, user_id = test_workspace.id, test_user.id
+    async with postgres_sessions() as session:
+        account = await account_service.create_account(
+            session, workspace_id, user_id, AccountCreate(name="Example", type="checking", currency="EUR"),
+        )
+        account_id = account.id
+        parsed = import_service.parse_import_file(OFX, "statement.ofx")
+        review = await statement_opening.review(session, workspace_id, user_id, account_id, OFX, parsed)
+        assert review and review.token
+
+    async def apply():
+        async with postgres_sessions() as session:
+            try:
+                await import_service.import_transactions(
+                    session, workspace_id, user_id, account_id, parsed.transactions, "import",
+                    filename="statement.ofx", detected_format="ofx", opening_token=review.token,
+                )
+            except statement_opening.StaleOpening:
+                await session.rollback()
+                return False
+            return True
+
+    _meet_before_writing(monkeypatch, 2)
+    results = await asyncio.wait_for(asyncio.gather(apply(), apply()), timeout=60)
+    assert sorted(results) == [False, True]
+    assert await _counts(postgres_sessions, account_id) == (2, 1)
+    async with postgres_sessions() as session:
+        opening = await session.scalar(select(Transaction).where(
+            Transaction.account_id == account_id, Transaction.source == "opening_balance",
+        ))
+        assert opening.amount == Decimal("200.00")
 
 
 @pytest.mark.asyncio

@@ -1045,6 +1045,7 @@ async def create_account(
         name=data.name,
         type=data.type,
         balance=data.balance,
+        opening_unset="balance" not in data.model_fields_set,
         currency=data.currency,
         secured_asset_id=data.secured_asset_id,
         credit_limit=data.credit_limit if is_cc else None,
@@ -1091,6 +1092,8 @@ async def update_account(
 
     update_data = data.model_dump(exclude_unset=True)
     balance_date = update_data.pop("balance_date", None)
+    if "balance" in update_data or balance_date:
+        account.opening_unset = False
     new_type = update_data.get("type", account.type)
     if account.type == "loan" and new_type != "loan" and await _has_mortgage_allocations(session, account):
         raise ValueError("Remove this loan's mortgage payment breakdowns before changing its type")

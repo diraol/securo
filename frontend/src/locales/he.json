@@ -2337,6 +2337,16 @@
     "hideDefault": "הסתרת קבוצת ברירת המחדל"
   },
   "import": {
+    "statementPeriod": "דוח תנועות שנרשמו מ־ {{start}} עד {{end}}",
+    "statementCalculation": "יתרת סגירה {{closing}} {{currency}} · תנועות נטו {{net}} {{currency}}",
+    "openingPrinted": "יתרת פתיחה מהדוח {{opening}} {{currency}} בסוף יום {{opening_date}}",
+    "openingDerived": "יתרת פתיחה מחושבת {{opening}} {{currency}} בסוף יום {{opening_date}}",
+    "statementDifference": "יתרת החשבון {{balance}} {{currency}} · דוח פחות חשבון {{difference}} {{currency}}",
+    "opening_unverified": "הקובץ אינו מכיל דוח יחיד ועקבי. עדיין אפשר לייבא את השורות.",
+    "opening_ineligible": "יש לבחור חשבון עו״ש או חיסכון ידני חדש במטבע הדוח, ללא יתרה שהוזנה או היסטוריה.",
+    "openingStale": "יש לבדוק שוב את הדוח לפני החלת יתרת הפתיחה.",
+    "applyOpening": "החלת יתרת פתיחה. אני מאשר שהקובץ כולל את כל התנועות שנרשמו בתקופה.",
+    "openingExcluded": "יש לכלול את כל השורות כדי להחיל את יתרת הפתיחה.",
     "acceptedFormats": "פורמטים נתמכים: OFX, CSV, XLSX, QIF, CAMT",
     "downloadTemplate": "הורדת תבנית CSV",
     "transactionsImported": "תנועות יובאו",

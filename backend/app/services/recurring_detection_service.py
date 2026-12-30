@@ -198,7 +198,7 @@ async def _hold_import(session: AsyncSession, import_log_id: uuid.UUID) -> bool:
     run (and sees its records) or went first (and the run stops). False when
     the import is already undone."""
     held = await session.scalar(
-        select(ImportLog.id).where(ImportLog.id == import_log_id).with_for_update()
+        select(ImportLog.id).where(ImportLog.id == import_log_id, ImportLog.undone_at.is_(None)).with_for_update()
     )
     return held is not None
 

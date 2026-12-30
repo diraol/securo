@@ -1244,7 +1244,7 @@ export function AccountDialog({
   const [name, setName] = useState(account?.name ?? '')
   const [displayName, setDisplayName] = useState(account?.display_name ?? '')
   const [type, setType] = useState(account?.type ?? 'checking')
-  const [balance, setBalance] = useState(() => amountText(account?.balance ?? 0, locale))
+  const [balance, setBalance] = useState(() => amountText(account?.balance, locale))
   const [currency, setCurrency] = useState(account?.currency ?? userCurrency)
   // The opening balance's own date (issue #1204); today for a new account
   // or one without an opening balance.
@@ -1284,7 +1284,7 @@ export function AccountDialog({
     setName(account?.name ?? '')
     setDisplayName(account?.display_name ?? '')
     setType(account?.type ?? 'checking')
-    setBalance(amountText(account?.balance ?? 0, locale))
+    setBalance(amountText(account?.balance, locale))
     setCurrency(account?.currency ?? userCurrency)
     setBalanceDate(date)
     setBalanceDatePicked(false)

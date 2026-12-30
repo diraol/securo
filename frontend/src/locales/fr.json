@@ -2323,6 +2323,16 @@
     "hideDefault": "Masquer le groupe par défaut"
   },
   "import": {
+    "statementPeriod": "Relevé des opérations comptabilisées du {{start}} au {{end}}",
+    "statementCalculation": "Solde final {{closing}} {{currency}} · Mouvements nets {{net}} {{currency}}",
+    "openingPrinted": "Solde initial du relevé {{opening}} {{currency}} à la clôture du {{opening_date}}",
+    "openingDerived": "Solde initial calculé {{opening}} {{currency}} à la clôture du {{opening_date}}",
+    "statementDifference": "Solde du compte {{balance}} {{currency}} · Relevé moins compte {{difference}} {{currency}}",
+    "opening_unverified": "Le fichier ne contient pas de relevé unique et cohérent. Vous pouvez importer les lignes.",
+    "opening_ineligible": "Choisissez un nouveau compte courant ou d’épargne manuel dans la devise du relevé, sans solde saisi ni historique.",
+    "openingStale": "Vérifiez à nouveau le relevé avant d’appliquer le solde initial.",
+    "applyOpening": "Appliquer le solde initial. Je confirme que le fichier contient tous les mouvements comptabilisés de la période.",
+    "openingExcluded": "Incluez toutes les lignes pour appliquer le solde initial.",
     "acceptedFormats": "Formats acceptés : OFX, CSV, XLSX, QIF, CAMT",
     "downloadTemplate": "Télécharger le modèle CSV",
     "transactionsImported": "transactions importées",

@@ -100,6 +100,7 @@ import type {
   RulePreviewResponse,
   ImportLog,
   ImportPreviewTransaction,
+  StatementReview,
   FailedRow,
   PayeeTaxId,
   TaxIdKindOption,
@@ -1070,14 +1071,16 @@ export const transactions = {
     return data
   },
   previewImport: async (file: File, options?: {
+    account_id?: string
     date_format?: string
     flip_amount?: boolean
     inflow_column?: string
     outflow_column?: string
     column_mapping?: Record<string, string>
-  }): Promise<{ transactions: ImportPreviewTransaction[]; detected_format: string; csv_columns?: string[]; parse_error?: string | null; failed_rows?: FailedRow[] }> => {
+  }): Promise<{ transactions: ImportPreviewTransaction[]; detected_format: string; csv_columns?: string[]; parse_error?: string | null; failed_rows?: FailedRow[]; opening_review?: StatementReview | null }> => {
     const formData = new FormData()
     formData.append('file', file)
+    if (options?.account_id) formData.append('account_id', options.account_id)
     if (options?.date_format) formData.append('date_format', options.date_format)
     if (options?.flip_amount) formData.append('flip_amount', 'true')
     if (options?.inflow_column) formData.append('inflow_column', options.inflow_column)
@@ -1093,7 +1096,7 @@ export const transactions = {
     transactions: ImportPreviewTransaction[],
     filename: string,
     detected_format: string,
-    options?: { detect_duplicates?: boolean; document_extraction_id?: string },
+    options?: { detect_duplicates?: boolean; document_extraction_id?: string; opening_token?: string },
   ): Promise<{ imported: number; skipped: number; excluded: number; import_log_id: string }> => {
     const payload: {
       account_id: string
@@ -1102,6 +1105,8 @@ export const transactions = {
       detected_format: string
       detect_duplicates?: boolean
       document_extraction_id?: string
+      opening_token?: string
+      complete_statement?: boolean
     } = { account_id, transactions, filename, detected_format }
 
     if (typeof options?.detect_duplicates === 'boolean') {
@@ -1109,6 +1114,10 @@ export const transactions = {
     }
     if (options?.document_extraction_id) {
       payload.document_extraction_id = options.document_extraction_id
+    }
+    if (options?.opening_token) {
+      payload.opening_token = options.opening_token
+      payload.complete_statement = true
     }
 
     const { data } = await api.post('/transactions/import', payload)

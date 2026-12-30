@@ -2316,6 +2316,16 @@
     "hideDefault": "Standardgruppe ausblenden"
   },
   "import": {
+    "statementPeriod": "Gebuchter Kontoauszug vom {{start}} bis {{end}}",
+    "statementCalculation": "Endsaldo {{closing}} {{currency}} · Nettobewegungen {{net}} {{currency}}",
+    "openingPrinted": "Anfangssaldo laut Auszug {{opening}} {{currency}} am Ende des Tages {{opening_date}}",
+    "openingDerived": "Berechneter Anfangssaldo {{opening}} {{currency}} am Ende des Tages {{opening_date}}",
+    "statementDifference": "Kontostand {{balance}} {{currency}} · Auszug minus Konto {{difference}} {{currency}}",
+    "opening_unverified": "Die Datei enthält keinen eindeutigen Kontoauszug. Die Buchungen können importiert werden.",
+    "opening_ineligible": "Wählen Sie ein neues manuelles Giro- oder Sparkonto in der Auszugswährung ohne eingetragenen Saldo oder Verlauf.",
+    "openingStale": "Prüfen Sie den Auszug erneut, bevor Sie den Anfangssaldo übernehmen.",
+    "applyOpening": "Anfangssaldo übernehmen. Ich bestätige, dass die Datei alle gebuchten Umsätze des Zeitraums enthält.",
+    "openingExcluded": "Schließen Sie alle Buchungen ein, um den Anfangssaldo zu übernehmen.",
     "acceptedFormats": "Unterstützte Formate: OFX, CSV, XLSX, QIF, CAMT",
     "downloadTemplate": "CSV-Vorlage herunterladen",
     "transactionsImported": "Transaktionen importiert",

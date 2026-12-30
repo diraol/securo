@@ -2315,6 +2315,16 @@
     "hideDefault": "Hide default group"
   },
   "import": {
+    "statementPeriod": "Booked statement from {{start}} to {{end}}",
+    "statementCalculation": "Closing balance {{closing}} {{currency}} · Net movements {{net}} {{currency}}",
+    "openingPrinted": "Statement opening balance {{opening}} {{currency}} at the close of {{opening_date}}",
+    "openingDerived": "Calculated opening balance {{opening}} {{currency}} at the close of {{opening_date}}",
+    "statementDifference": "Account balance {{balance}} {{currency}} · Statement minus account {{difference}} {{currency}}",
+    "opening_unverified": "The file does not establish a single consistent booked statement. You can still import the rows.",
+    "opening_ineligible": "Applying an opening requires a new manual checking or savings account in the statement currency with no balance entered or prior history.",
+    "openingStale": "Review the statement again before applying its opening balance.",
+    "applyOpening": "Apply opening balance. I confirm this file includes every booked movement in the period.",
+    "openingExcluded": "Include every row to apply the opening balance.",
     "acceptedFormats": "Accepted formats: OFX, CSV, XLSX, QIF, CAMT",
     "downloadTemplate": "Download CSV template",
     "transactionsImported": "transactions imported",

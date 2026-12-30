@@ -2315,6 +2315,16 @@
     "hideDefault": "Απόκρυψη προεπιλεγμένης ομάδας"
   },
   "import": {
+    "statementPeriod": "Κίνηση λογαριασμού από {{start}} έως {{end}}",
+    "statementCalculation": "Τελικό υπόλοιπο {{closing}} {{currency}} · Καθαρή κίνηση {{net}} {{currency}}",
+    "openingPrinted": "Αρχικό υπόλοιπο κατάστασης {{opening}} {{currency}} στο τέλος της ημέρας {{opening_date}}",
+    "openingDerived": "Υπολογισμένο αρχικό υπόλοιπο {{opening}} {{currency}} στο τέλος της ημέρας {{opening_date}}",
+    "statementDifference": "Υπόλοιπο λογαριασμού {{balance}} {{currency}} · Κατάσταση μείον λογαριασμός {{difference}} {{currency}}",
+    "opening_unverified": "Το αρχείο δεν περιέχει μία σαφή κατάσταση. Μπορείτε να εισαγάγετε τις εγγραφές.",
+    "opening_ineligible": "Επιλέξτε νέο χειροκίνητο λογαριασμό όψεως ή ταμιευτηρίου στο νόμισμα της κατάστασης χωρίς υπόλοιπο ή ιστορικό.",
+    "openingStale": "Ελέγξτε ξανά την κατάσταση πριν εφαρμόσετε το αρχικό υπόλοιπο.",
+    "applyOpening": "Εφαρμογή αρχικού υπολοίπου. Επιβεβαιώνω ότι το αρχείο περιλαμβάνει όλες τις καταχωρισμένες κινήσεις της περιόδου.",
+    "openingExcluded": "Συμπεριλάβετε όλες τις εγγραφές για να εφαρμόσετε το αρχικό υπόλοιπο.",
     "acceptedFormats": "Αποδεκτές μορφές: OFX, CSV, XLSX, QIF, CAMT",
     "downloadTemplate": "Λήψη προτύπου CSV",
     "transactionsImported": "συναλλαγές εισήχθησαν",

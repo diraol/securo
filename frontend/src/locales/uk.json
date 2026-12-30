@@ -2352,6 +2352,16 @@
     "hideDefault": "Приховати типову групу"
   },
   "import": {
+    "statementPeriod": "Виписка за проведеними операціями з {{start}} до {{end}}",
+    "statementCalculation": "Кінцевий залишок {{closing}} {{currency}} · Чиста зміна {{net}} {{currency}}",
+    "openingPrinted": "Початковий залишок за випискою {{opening}} {{currency}} на кінець дня {{opening_date}}",
+    "openingDerived": "Розрахований початковий залишок {{opening}} {{currency}} на кінець дня {{opening_date}}",
+    "statementDifference": "Залишок на рахунку {{balance}} {{currency}} · Виписка мінус рахунок {{difference}} {{currency}}",
+    "opening_unverified": "Файл не містить єдиної узгодженої виписки. Рядки можна імпортувати.",
+    "opening_ineligible": "Виберіть новий ручний поточний або ощадний рахунок у валюті виписки без зазначеного залишку й історії.",
+    "openingStale": "Перевірте виписку ще раз перед застосуванням початкового залишку.",
+    "applyOpening": "Застосувати початковий залишок. Підтверджую, що файл містить усі проведені операції за період.",
+    "openingExcluded": "Включіть усі рядки, щоб застосувати початковий залишок.",
     "acceptedFormats": "Підтримувані формати: OFX, CSV, XLSX, QIF, CAMT",
     "downloadTemplate": "Завантажити шаблон CSV",
     "transactionsImported": "імпортовано транзакцій",

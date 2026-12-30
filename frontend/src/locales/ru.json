@@ -2352,6 +2352,16 @@
     "hideDefault": "Скрыть группу по умолчанию"
   },
   "import": {
+    "statementPeriod": "Выписка по проведённым операциям с {{start}} по {{end}}",
+    "statementCalculation": "Конечный остаток {{closing}} {{currency}} · Чистое изменение {{net}} {{currency}}",
+    "openingPrinted": "Начальный остаток по выписке {{opening}} {{currency}} на конец дня {{opening_date}}",
+    "openingDerived": "Расчётный начальный остаток {{opening}} {{currency}} на конец дня {{opening_date}}",
+    "statementDifference": "Остаток по счёту {{balance}} {{currency}} · Выписка минус счёт {{difference}} {{currency}}",
+    "opening_unverified": "Файл не содержит единой согласованной выписки. Строки можно импортировать.",
+    "opening_ineligible": "Выберите новый ручной текущий или сберегательный счёт в валюте выписки без указанного остатка и истории.",
+    "openingStale": "Проверьте выписку ещё раз перед применением начального остатка.",
+    "applyOpening": "Применить начальный остаток. Подтверждаю, что файл содержит все проведённые операции за период.",
+    "openingExcluded": "Включите все строки, чтобы применить начальный остаток.",
     "acceptedFormats": "Поддерживаемые форматы: OFX, CSV, XLSX, QIF, CAMT",
     "downloadTemplate": "Скачать шаблон CSV",
     "transactionsImported": "импортировано транзакций",

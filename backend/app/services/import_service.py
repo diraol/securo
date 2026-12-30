@@ -2235,6 +2235,7 @@ async def import_transactions(
     detected_format: str = "",
     detect_duplicates: bool = True,
     before_commit: Optional[Callable[[uuid.UUID], Awaitable[None]]] = None,
+    opening_token: str | None = None,
 ) -> tuple[int, int, int, uuid.UUID]:
     """Import transactions into an account in the given workspace.
 
@@ -2242,6 +2243,7 @@ async def import_transactions(
     is the creator/author recorded on Transaction + ImportLog.
     Returns (imported, skipped, excluded, import_log_id)."""
     from app.models.import_log import ImportLog
+    from app.services import statement_opening
 
     included = [t for t in transactions if not t.excluded]
     excluded_count = len(transactions) - len(included)
@@ -2267,10 +2269,17 @@ async def import_transactions(
         )
     if account:
         account_result = await session.execute(
-            select(Account).where(Account.id == account_id).with_for_update()
+            select(Account).where(Account.id == account_id).with_for_update().execution_options(populate_existing=True)
         )
         account = account_result.scalar_one()
     account_currency = account.currency if account else get_settings().default_currency
+    opening = None
+    if opening_token is not None:
+        if not account or excluded_count or not detect_duplicates or source != "import":
+            raise statement_opening.StaleOpening
+        opening = await statement_opening.verify(
+            session, account, workspace_id, user_id, opening_token, transactions, detected_format,
+        )
 
     import_log = ImportLog(
         user_id=user_id,
@@ -2888,6 +2897,9 @@ async def import_transactions(
         )
     # Shared only now, so a row the step above paired as a transfer is not.
     await settle_rows_by_rule(session, [*landed, *upgraded])
+
+    if opening is not None and account is not None:
+        await statement_opening.apply(session, account, import_log, *opening, landed, included)
 
     # Anything that has to land with the rows (a document read marked as
     # imported) is written into this same commit.

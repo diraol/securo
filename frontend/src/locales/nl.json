@@ -2317,6 +2317,16 @@
     "showDefault": "Standaardgroep tonen"
   },
   "import": {
+    "statementPeriod": "Geboekt rekeningafschrift van {{start}} tot en met {{end}}",
+    "statementCalculation": "Eindsaldo {{closing}} {{currency}} · Nettomutaties {{net}} {{currency}}",
+    "openingPrinted": "Beginsaldo volgens afschrift {{opening}} {{currency}} aan het einde van {{opening_date}}",
+    "openingDerived": "Berekend beginsaldo {{opening}} {{currency}} aan het einde van {{opening_date}}",
+    "statementDifference": "Rekeningsaldo {{balance}} {{currency}} · Afschrift minus rekening {{difference}} {{currency}}",
+    "opening_unverified": "Het bestand bevat geen eenduidig afschrift. Je kunt de regels wel importeren.",
+    "opening_ineligible": "Kies een nieuwe handmatige betaal- of spaarrekening in de valuta van het afschrift zonder ingevoerd saldo of geschiedenis.",
+    "openingStale": "Controleer het afschrift opnieuw voordat je het beginsaldo toepast.",
+    "applyOpening": "Beginsaldo toepassen. Ik bevestig dat het bestand alle geboekte mutaties in deze periode bevat.",
+    "openingExcluded": "Neem alle regels op om het beginsaldo toe te passen.",
     "acceptedFormats": "Geaccepteerde formaten: OFX, CSV, XLSX, QIF, CAMT",
     "downloadTemplate": "CSV-sjabloon downloaden",
     "transactionsImported": "transacties geïmporteerd",

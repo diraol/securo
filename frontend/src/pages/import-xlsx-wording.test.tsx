@@ -4,7 +4,7 @@
  * map the XLSX columns, while a .csv keeps the CSV texts.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 
 import ImportPage from '@/pages/import'
 import { renderWithProviders } from '@/test/utils'
@@ -78,4 +78,32 @@ describe('import panel wording by file type', () => {
     expect((await upload('statement.csv')).textContent).toBe('CSV Options')
     expect(screen.getByText(/couldn't recognize your CSV columns/)).toBeInTheDocument()
   })
+})
+
+it('applies a reviewed opening only after an explicit confirmation for the selected account', async () => {
+  api.accounts.list.mockResolvedValue([{ id: 'account-1', name: 'Checking', type: 'checking', currency: 'EUR' }])
+  const statement = {
+    start: '2026-01-01', end: '2026-01-31', currency: 'EUR', opening: '200.00',
+    closing: '170.00', net: '-30.00', opening_date: '2025-12-31', method: 'derived',
+  }
+  api.transactions.previewImport.mockResolvedValueOnce({
+    detected_format: 'ofx',
+    transactions: [{ date: '2026-01-01', description: 'Purchase', type: 'debit', amount: '30.00' }],
+    opening_review: { statement, token: null },
+  }).mockResolvedValueOnce({ opening_review: { statement, token: 'preview-token' } })
+  api.transactions.import.mockResolvedValue({ imported: 1, skipped: 0, excluded: 0 })
+  const { container } = renderWithProviders(<ImportPage />, { route: '/import' })
+  const file = new File(['x'], 'statement.ofx')
+  fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } })
+  const option = await screen.findByRole('option', { name: /Checking/ })
+  fireEvent.change(option.closest('select')!, { target: { value: 'account-1' } })
+  const toggle = await screen.findByRole('switch', { name: /Apply opening balance/ })
+  expect(api.transactions.previewImport).toHaveBeenLastCalledWith(file, { account_id: 'account-1' })
+  expect(toggle).not.toBeChecked()
+  fireEvent.click(toggle)
+  expect(toggle).toBeChecked()
+  fireEvent.click(screen.getByRole('button', { name: /Import 1 transactions/ }))
+  await waitFor(() => expect(api.transactions.import).toHaveBeenCalledWith(
+    'account-1', expect.any(Array), 'statement.ofx', 'ofx', { opening_token: 'preview-token' },
+  ))
 })

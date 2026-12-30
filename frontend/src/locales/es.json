@@ -2323,6 +2323,16 @@
     "hideDefault": "Ocultar grupo predeterminado"
   },
   "import": {
+    "statementPeriod": "Extracto de movimientos contabilizados del {{start}} al {{end}}",
+    "statementCalculation": "Saldo final {{closing}} {{currency}} · Movimientos netos {{net}} {{currency}}",
+    "openingPrinted": "Saldo inicial del extracto {{opening}} {{currency}} al cierre del {{opening_date}}",
+    "openingDerived": "Saldo inicial calculado {{opening}} {{currency}} al cierre del {{opening_date}}",
+    "statementDifference": "Saldo de la cuenta {{balance}} {{currency}} · Extracto menos cuenta {{difference}} {{currency}}",
+    "opening_unverified": "El archivo no contiene un extracto único y coherente. Puedes importar las filas.",
+    "opening_ineligible": "Elige una cuenta corriente o de ahorro manual nueva en la moneda del extracto, sin saldo indicado ni historial.",
+    "openingStale": "Revisa el extracto de nuevo antes de aplicar el saldo inicial.",
+    "applyOpening": "Aplicar saldo inicial. Confirmo que el archivo incluye todos los movimientos contabilizados del período.",
+    "openingExcluded": "Incluye todas las filas para aplicar el saldo inicial.",
     "acceptedFormats": "Formatos aceptados: OFX, CSV, XLSX, QIF, CAMT",
     "downloadTemplate": "Descargar plantilla CSV",
     "transactionsImported": "transacciones importadas",

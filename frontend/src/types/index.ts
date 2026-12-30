@@ -1497,6 +1497,23 @@ export interface ImportLog {
   created_at: string
 }
 
+export interface StatementReview {
+  statement: {
+    start: string
+    end: string
+    currency: string
+    closing: string
+    net: string
+    opening: string
+    opening_date: string
+    method: 'printed' | 'derived'
+  } | null
+  warning: 'ineligible' | 'unverified' | null
+  token: string | null
+  ledger_balance: string | null
+  difference: string | null
+}
+
 export interface ImportPreviewTransaction {
   description: string
   amount: number

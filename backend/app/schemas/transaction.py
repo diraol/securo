@@ -587,7 +587,27 @@ class FailedRow(BaseModel):
     error_reason: str
 
 
+class StatementOpening(BaseModel):
+    start: _Date
+    end: _Date
+    currency: str
+    closing: Decimal
+    net: Decimal
+    opening: Decimal
+    opening_date: _Date
+    method: Literal["printed", "derived"]
+
+
+class StatementReview(BaseModel):
+    statement: StatementOpening | None = None
+    warning: str | None = None
+    token: str | None = None
+    ledger_balance: Decimal | None = None
+    difference: Decimal | None = None
+
+
 class TransactionImportPreview(BaseModel):
+    opening_review: StatementReview | None = None
     transactions: list[TransactionImport]
     detected_format: str
     # CSV header column names, exposed so the UI can offer column-mapping
@@ -601,6 +621,8 @@ class TransactionImportPreview(BaseModel):
 
 class TransactionImportRequest(BaseModel):
     account_id: uuid.UUID
+    opening_token: str | None = Field(default=None, max_length=2048)
+    complete_statement: bool = False
     transactions: list[TransactionImport]
     filename: str = ""
     detected_format: str = ""

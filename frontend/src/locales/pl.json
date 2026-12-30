@@ -2396,6 +2396,16 @@
     "hideDefault": "Ukryj domyślną grupę"
   },
   "import": {
+    "statementPeriod": "Wyciąg z zaksięgowanych operacji od {{start}} do {{end}}",
+    "statementCalculation": "Saldo końcowe {{closing}} {{currency}} · Zmiana netto {{net}} {{currency}}",
+    "openingPrinted": "Saldo początkowe z wyciągu {{opening}} {{currency}} na koniec dnia {{opening_date}}",
+    "openingDerived": "Obliczone saldo początkowe {{opening}} {{currency}} na koniec dnia {{opening_date}}",
+    "statementDifference": "Saldo konta {{balance}} {{currency}} · Wyciąg minus konto {{difference}} {{currency}}",
+    "opening_unverified": "Plik nie zawiera jednego spójnego wyciągu. Możesz zaimportować wiersze.",
+    "opening_ineligible": "Wybierz nowe ręczne konto bieżące lub oszczędnościowe w walucie wyciągu bez podanego salda i historii.",
+    "openingStale": "Sprawdź ponownie wyciąg przed zastosowaniem salda początkowego.",
+    "applyOpening": "Zastosuj saldo początkowe. Potwierdzam, że plik zawiera wszystkie zaksięgowane operacje z tego okresu.",
+    "openingExcluded": "Uwzględnij wszystkie wiersze, aby zastosować saldo początkowe.",
     "acceptedFormats": "Akceptowane formaty: OFX, CSV, XLSX, QIF, CAMT",
     "downloadTemplate": "Pobierz szablon CSV",
     "transactionsImported": "zaimportowanych transakcji",

@@ -54,6 +54,8 @@ class Account(Base):
         UUID(as_uuid=True), ForeignKey("assets.id", ondelete="SET NULL"), nullable=True, index=True
     )
     balance: Mapped[Decimal] = mapped_column(Numeric(precision=15, scale=2), default=Decimal("0.00"))
+    # A stored zero alone cannot distinguish an omitted opening from a user's zero.
+    opening_unset: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # Loan accounts only: the contract terms, all optional. The payment
     # schedule is computed from them on read (app/services/loan_schedule.py).
     loan_kind: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)

@@ -2315,6 +2315,16 @@
     "hideDefault": "隱藏預設分類組"
   },
   "import": {
+    "statementPeriod": "已入賬結單起始日 {{start}} 至 {{end}}",
+    "statementCalculation": "期末結餘 {{closing}} {{currency}} · 淨變動 {{net}} {{currency}}",
+    "openingPrinted": "結單期初結餘 {{opening}} {{currency}} 截至當日結束 {{opening_date}}",
+    "openingDerived": "計算的期初結餘 {{opening}} {{currency}} 截至當日結束 {{opening_date}}",
+    "statementDifference": "戶口結餘 {{balance}} {{currency}} · 結單減戶口 {{difference}} {{currency}}",
+    "opening_unverified": "檔案沒有一份完整一致的結單。仍可匯入交易行。",
+    "opening_ineligible": "請選擇與結單貨幣相同、未輸入結餘且沒有歷史記錄的新手動支票或儲蓄戶口。",
+    "openingStale": "套用期初結餘前請重新核對結單。",
+    "applyOpening": "套用期初結餘。我確認檔案包含該期間的全部已入賬交易。",
+    "openingExcluded": "請包含所有交易行以套用期初結餘。",
     "acceptedFormats": "支援格式：OFX、CSV、XLSX、QIF、CAMT",
     "downloadTemplate": "下載 CSV 模板",
     "transactionsImported": "筆交易已匯入",

@@ -2431,6 +2431,16 @@
     "hideDefault": "Skrýt výchozí skupinu"
   },
   "import": {
+    "statementPeriod": "Zaúčtovaný výpis od {{start}} do {{end}}",
+    "statementCalculation": "Konečný zůstatek {{closing}} {{currency}} · Čistý pohyb {{net}} {{currency}}",
+    "openingPrinted": "Počáteční zůstatek z výpisu {{opening}} {{currency}} ke konci dne {{opening_date}}",
+    "openingDerived": "Vypočtený počáteční zůstatek {{opening}} {{currency}} ke konci dne {{opening_date}}",
+    "statementDifference": "Zůstatek účtu {{balance}} {{currency}} · Výpis minus účet {{difference}} {{currency}}",
+    "opening_unverified": "Soubor neobsahuje jednoznačný výpis. Položky lze importovat.",
+    "opening_ineligible": "Použijte nový ruční běžný nebo spořicí účet v měně výpisu bez zadaného zůstatku a historie.",
+    "openingStale": "Před použitím počátečního zůstatku výpis znovu zkontrolujte.",
+    "applyOpening": "Použít počáteční zůstatek. Potvrzuji, že soubor obsahuje všechny zaúčtované pohyby za období.",
+    "openingExcluded": "Pro použití počátečního zůstatku zahrňte všechny položky.",
     "acceptedFormats": "Podporované formáty: OFX, CSV, XLSX, QIF, CAMT",
     "downloadTemplate": "Stáhnout šablonu CSV",
     "transactionsImported": "importovaných transakcí",

@@ -2315,6 +2315,16 @@
     "hideDefault": "隐藏默认分类组"
   },
   "import": {
+    "statementPeriod": "已入账对账单起始日 {{start}} 至 {{end}}",
+    "statementCalculation": "期末余额 {{closing}} {{currency}} · 净变动 {{net}} {{currency}}",
+    "openingPrinted": "对账单期初余额 {{opening}} {{currency}} 截至当日结束 {{opening_date}}",
+    "openingDerived": "计算的期初余额 {{opening}} {{currency}} 截至当日结束 {{opening_date}}",
+    "statementDifference": "账户余额 {{balance}} {{currency}} · 对账单减账户 {{difference}} {{currency}}",
+    "opening_unverified": "文件中没有一份完整一致的对账单。仍可导入交易行。",
+    "opening_ineligible": "请选择与对账单币种相同且未输入余额、没有历史记录的新手动支票或储蓄账户。",
+    "openingStale": "应用期初余额前请重新核对对账单。",
+    "applyOpening": "应用期初余额。我确认文件包含该期间的全部已入账交易。",
+    "openingExcluded": "请包含所有交易行以应用期初余额。",
     "acceptedFormats": "支持格式：OFX、CSV、XLSX、QIF、CAMT",
     "downloadTemplate": "下载 CSV 模板",
     "transactionsImported": "笔交易已导入",

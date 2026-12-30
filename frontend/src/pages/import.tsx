@@ -3,17 +3,18 @@ import { useSearchParams } from 'react-router-dom'
 import { getAccountName, sortAccountsByDisplayName } from '@/lib/account-utils'
 import { useTranslation } from 'react-i18next'
 import { useDisplayLocale, useDateLocale } from '@/hooks/use-display-locale'
+import { usePrivacyMode } from '@/hooks/use-privacy-mode'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { transactions as transactionsApi, accounts as accountsApi, categories as categoriesApi, categoryGroups as categoryGroupsApi } from '@/lib/api'
 import { invalidateFinancialQueries } from '@/lib/invalidate-queries'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import type {
   AccountType,
   ImportPreviewTransaction,
   ImportReviewTransaction,
-  FailedRow,
 } from '@/types'
 import { Upload, FileText, X, CheckCircle2, AlertCircle, Settings2, Download, ScanText } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
@@ -73,10 +74,12 @@ function TransactionImportPanel() {
   const { canWrite } = useWorkspace()
   const userCurrency = user?.preferences?.currency_display ?? 'USD'
   const locale = useDisplayLocale()
+  const { mask } = usePrivacyMode()
   const dateLocale = useDateLocale()
   const queryClient = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [previewData, setPreviewData] = useState<{ transactions: ImportPreviewTransaction[]; detected_format: string; csv_columns?: string[]; parse_error?: string | null; failed_rows?: FailedRow[] } | null>(null)
+  const [previewData, setPreviewData] = useState<Awaited<ReturnType<typeof transactionsApi.previewImport>> | null>(null)
+  const [openingChoice, setOpeningChoice] = useState<string | null>(null)
   const [reviewTransactions, setReviewTransactions] = useState<ImportReviewTransaction[]>([])
   const [selectedAccount, setSelectedAccount] = useState('')
   const [dragOver, setDragOver] = useState(false)
@@ -100,6 +103,7 @@ function TransactionImportPanel() {
   const [csvColumnMapping, setCsvColumnMapping] = useState<Record<string, string>>({})
   const [previewStale, setPreviewStale] = useState(false)
   const previewRequestIdRef = useRef(0)
+  const [previewId, setPreviewId] = useState(0)
 
   // Document reading (when an admin turned it on): a PDF or a photo is read by a
   // model in the background, then lands in the same review table.
@@ -149,6 +153,7 @@ function TransactionImportPanel() {
       transactionsApi.previewImport(file, options),
     onSuccess: (data, variables) => {
       if (variables.requestId !== previewRequestIdRef.current) return
+      setPreviewId(variables.requestId)
       setPreviewStale(false)
       setPreviewData(data)
       setCsvHeaders(data.csv_columns ?? [])
@@ -165,6 +170,27 @@ function TransactionImportPanel() {
       toast.error(detail || t('import.processError'))
     },
   })
+
+  // The target is picked after upload. Keep the person's category choices and
+  // exclusions while fetching eligibility for that specific file and account.
+  const accountReview = useQuery({
+    queryKey: ['statement-opening', previewId, selectedAccount],
+    enabled: !!currentFile && !!selectedAccount && !!previewData?.opening_review?.statement && !previewStale,
+    queryFn: async () => (await transactionsApi.previewImport(currentFile!, { account_id: selectedAccount })).opening_review,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
+  const review = selectedAccount ? accountReview.data ?? previewData?.opening_review : previewData?.opening_review
+  const statement = review?.statement && {
+    ...review.statement,
+    closing: mask(review.statement.closing),
+    net: mask(review.statement.net),
+    opening: mask(review.statement.opening),
+  }
+  const allIncluded = reviewTransactions.every(row => !row.excluded)
+  const openingToken = allIncluded && review?.token === openingChoice ? openingChoice : null
 
   const importMutation = useMutation({
     mutationFn: () => {
@@ -193,7 +219,8 @@ function TransactionImportPanel() {
         previewData!.detected_format,
         isCsvFile
           ? { detect_duplicates: csvDetectDuplicates }
-          : extraction?.status === 'done' ? { document_extraction_id: extraction.id } : undefined,
+          : extraction?.status === 'done' ? { document_extraction_id: extraction.id }
+            : openingToken ? { opening_token: openingToken } : undefined,
       )
     },
     onSuccess: (data) => {
@@ -217,6 +244,12 @@ function TransactionImportPanel() {
       if (fileInputRef.current) fileInputRef.current.value = ''
     },
     onError: (error: unknown) => {
+      if (openingToken) {
+        setOpeningChoice(null)
+        void accountReview.refetch()
+        toast.error(t('import.openingStale'))
+        return
+      }
       const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
       toast.error(typeof detail === 'string' ? detail : detail ? errorFromResponse(t, error) : t('import.importError'))
     },
@@ -235,6 +268,7 @@ function TransactionImportPanel() {
   }
 
   function processFile(file: File) {
+    setOpeningChoice(null)
     setFileName(file.name)
     setCurrentFile(file)
     resetCsvOptions()
@@ -328,12 +362,14 @@ function TransactionImportPanel() {
   }
 
   const handleToggleExcluded = useCallback((id: string) => {
+    setOpeningChoice(null)
     setReviewTransactions(prev => prev.map(t =>
       t._id === id ? { ...t, excluded: !t.excluded } : t
     ))
   }, [])
 
   const handleToggleAllFiltered = useCallback((ids: string[], excluded: boolean) => {
+    setOpeningChoice(null)
     const idSet = new Set(ids)
     setReviewTransactions(prev => prev.map(t =>
       idSet.has(t._id) ? { ...t, excluded } : t
@@ -497,7 +533,10 @@ function TransactionImportPanel() {
               <select
                 className="flex-1 border border-border rounded-md px-3 py-2 text-sm bg-card focus:outline-none focus-visible:ring-ring/30 focus-visible:ring-[2px]"
                 value={selectedAccount}
-                onChange={(e) => setSelectedAccount(e.target.value)}
+                onChange={(e) => {
+                  setOpeningChoice(null)
+                  setSelectedAccount(e.target.value)
+                }}
               >
                 <option value="">{t('import.selectAccount')}</option>
                 {sortAccountsByDisplayName(accountsList ?? []).map((acc) => (
@@ -512,6 +551,39 @@ function TransactionImportPanel() {
               )}
             </div>
           </div>
+
+          {review && (
+            <div className="space-y-2 border-b border-border px-4 py-4 text-sm sm:px-5">
+              {statement && (
+                <>
+                  <p>{t('import.statementPeriod', statement)}</p>
+                  <p>{t('import.statementCalculation', statement)}</p>
+                  <p>{t(statement.method === 'printed' ? 'import.openingPrinted' : 'import.openingDerived', statement)}</p>
+                  {review.difference != null && (
+                    <p>{t('import.statementDifference', {
+                      balance: mask(review.ledger_balance ?? ''), difference: mask(review.difference), currency: statement.currency,
+                    })}</p>
+                  )}
+                </>
+              )}
+              {review.warning && <p className="text-muted-foreground">{t(`import.opening_${review.warning}`)}</p>}
+              {accountReview.isError && <p role="alert">{t('import.openingStale')}</p>}
+              {review.token && canWrite && (
+                <div className="flex items-center gap-3">
+                  <Switch
+                    id="apply-opening"
+                    checked={!!openingToken}
+                    onCheckedChange={checked => setOpeningChoice(checked ? review.token : null)}
+                    disabled={!allIncluded || accountReview.isFetching || importMutation.isPending}
+                  />
+                  <Label htmlFor="apply-opening" className="flex min-h-11 items-center">
+                    {t('import.applyOpening')}
+                  </Label>
+                </div>
+              )}
+              {review.token && !allIncluded && <p>{t('import.openingExcluded')}</p>}
+            </div>
+          )}
 
           {extraction?.status === 'done' && appliedExtractionId === extraction.id && (
             <DocumentStatementSummary extraction={extraction} />

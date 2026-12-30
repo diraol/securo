@@ -29,7 +29,7 @@ async def list_import_logs(
     result = await session.execute(
         select(ImportLog)
         .options(joinedload(ImportLog.account))
-        .where(ImportLog.workspace_id == ctx.workspace.id)
+        .where(ImportLog.workspace_id == ctx.workspace.id, ImportLog.undone_at.is_(None))
         .order_by(ImportLog.created_at.desc())
     )
     logs = result.scalars().unique().all()
@@ -80,4 +80,8 @@ async def delete_import_log(
         await asset_import_service.undo_import(session, ctx.workspace.id, log)
         return
 
-    await import_log_service.undo_transaction_import(session, ctx.workspace.id, log)
+    try:
+        await import_log_service.undo_transaction_import(session, ctx.workspace.id, log)
+    except import_log_service.UnsafeUndo as exc:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail="The import has changed. Review it before undoing.") from exc

@@ -2315,6 +2315,16 @@
     "hideDefault": "既定グループを非表示"
   },
   "import": {
+    "statementPeriod": "記帳済み明細の期間 {{start}} から {{end}}",
+    "statementCalculation": "期末残高 {{closing}} {{currency}} · 純増減 {{net}} {{currency}}",
+    "openingPrinted": "明細の期首残高 {{opening}} {{currency}} 終了日 {{opening_date}}",
+    "openingDerived": "計算した期首残高 {{opening}} {{currency}} 終了日 {{opening_date}}",
+    "statementDifference": "口座残高 {{balance}} {{currency}} · 明細と口座の差額 {{difference}} {{currency}}",
+    "opening_unverified": "ファイルに一貫した単一の明細がありません。取引行はインポートできます。",
+    "opening_ineligible": "明細と同じ通貨で、残高や履歴がない新しい手動の当座預金口座または普通預金口座を選択してください。",
+    "openingStale": "期首残高を適用する前に明細を再確認してください。",
+    "applyOpening": "期首残高を適用します。この期間の記帳済み取引がすべてファイルに含まれていることを確認しました。",
+    "openingExcluded": "期首残高を適用するにはすべての行を含めてください。",
     "acceptedFormats": "対応形式: OFX, CSV, XLSX, QIF, CAMT",
     "downloadTemplate": "CSVテンプレートをダウンロード",
     "transactionsImported": "件の取引をインポートしました",

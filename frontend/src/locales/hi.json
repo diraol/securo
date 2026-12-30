@@ -2315,6 +2315,16 @@
     "hideDefault": "डिफ़ॉल्ट समूह छिपाएँ"
   },
   "import": {
+    "statementPeriod": "दर्ज लेनदेन का विवरण {{start}} से अवधि समाप्ति {{end}}",
+    "statementCalculation": "अंतिम शेष {{closing}} {{currency}} · शुद्ध लेनदेन {{net}} {{currency}}",
+    "openingPrinted": "विवरण में प्रारंभिक शेष {{opening}} {{currency}} दिन के अंत में {{opening_date}}",
+    "openingDerived": "गणना किया गया प्रारंभिक शेष {{opening}} {{currency}} दिन के अंत में {{opening_date}}",
+    "statementDifference": "खाते का शेष {{balance}} {{currency}} · विवरण घटा खाता {{difference}} {{currency}}",
+    "opening_unverified": "फ़ाइल में एक स्पष्ट विवरण नहीं है। आप पंक्तियाँ आयात कर सकते हैं।",
+    "opening_ineligible": "विवरण की मुद्रा में नया मैन्युअल चालू या बचत खाता चुनें जिसमें कोई शेष या इतिहास न हो।",
+    "openingStale": "प्रारंभिक शेष लागू करने से पहले विवरण की फिर से समीक्षा करें।",
+    "applyOpening": "प्रारंभिक शेष लागू करें। मैं पुष्टि करता हूँ कि फ़ाइल में इस अवधि के सभी दर्ज लेनदेन हैं।",
+    "openingExcluded": "प्रारंभिक शेष लागू करने के लिए सभी पंक्तियाँ शामिल करें।",
     "acceptedFormats": "स्वीकृत प्रारूप: OFX, CSV, XLSX, QIF, CAMT",
     "downloadTemplate": "CSV टेम्पलेट डाउनलोड करें",
     "transactionsImported": "लेन-देन इंपोर्ट हुए",

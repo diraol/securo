@@ -1550,6 +1550,10 @@ def _prepare_model_data(
             # Provider wallet identities are user-scoped. A restored copy has
             # no live provider connection and must not collide with the source.
             rewritten = None
+        elif model is ImportLog and key == "opening_audit" and remap and isinstance(value, dict):
+            # An undone import may no longer have an opening row to remap.
+            # Keep its statement evidence, never a pointer to the source workspace.
+            rewritten["opening_id"] = id_maps.by_table.get("transactions", {}).get(value.get("opening_id"))
         elif value is not None and (table_name, key) in id_maps.groupings:
             rewritten = id_maps.groupings[(table_name, key)][str(value)]
         elif key == "connection_id" and "connection_id" in columns:
