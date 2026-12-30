@@ -2564,6 +2564,8 @@ export interface TransactionsSummary {
 }
 
 export interface PaginatedTransactions extends PaginatedResponse<Transaction> {
+  display_total?: number
+  pairs?: [string, string][]
   summary?: TransactionsSummary
 }
 

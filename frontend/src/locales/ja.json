@@ -1060,6 +1060,8 @@
     "typeIncome": "収入",
     "statusPending": "保留中",
     "statusPosted": "確定",
+    "collapseTransfers": "リンクされた振替をまとめる",
+    "selectTransferPair": "{{from}} から {{to}} への振替を選択",
     "transferVisibility": "振替の表示",
     "transferVisibilityFailed": "設定を読み込めませんでした。すべての振替を表示しています。",
     "transferNormal": "通常",

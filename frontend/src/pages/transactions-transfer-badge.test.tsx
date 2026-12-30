@@ -17,9 +17,10 @@ import { createTestQueryClient, renderWithProviders, t } from '@/test/utils'
 import type { Account, Transaction } from '@/types'
 
 const api = vi.hoisted(() => ({
-  transactions: { getTransferVisibility: vi.fn(), saveTransferVisibility: vi.fn(), list: vi.fn(), update: vi.fn(), delete: vi.fn(), create: vi.fn() },
+  transactions: { transferPair: vi.fn(), getTransferGrouping: vi.fn(), saveTransferGrouping: vi.fn(), getTransferVisibility: vi.fn(), saveTransferVisibility: vi.fn(), list: vi.fn(), update: vi.fn(), delete: vi.fn(), create: vi.fn() },
   categories: { list: vi.fn(), listIncludingHidden: vi.fn() },
-  categoryGroups: { list: vi.fn() },
+  categoryGroups: { list: vi.fn(), listIncludingHidden: vi.fn() },
+  fiscal: { taxIdKinds: vi.fn(), jurisdictions: vi.fn(), productFields: vi.fn() },
   accounts: {
     get: vi.fn(), list: vi.fn(), bills: vi.fn(), summary: vi.fn(),
     update: vi.fn(), runningBalance: vi.fn(),
@@ -28,7 +29,7 @@ const api = vi.hoisted(() => ({
   payees: { list: vi.fn() },
   admin: { accountingMode: vi.fn() },
   groups: { get: vi.fn(), list: vi.fn() },
-  rules: { create: vi.fn() },
+  rules: { list: vi.fn(), create: vi.fn() },
   reconciliation: { suggestions: vi.fn() },
   currencies: { list: vi.fn() },
   settings: { attachments: vi.fn() },
@@ -38,6 +39,7 @@ vi.mock('@/lib/api', () => ({
   transactions: api.transactions,
   categories: api.categories,
   categoryGroups: api.categoryGroups,
+  fiscal: api.fiscal,
   accounts: api.accounts,
   recurring: api.recurring,
   payees: api.payees,
@@ -53,6 +55,7 @@ vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => viewport.mobile }))
 vi.mock('@/hooks/use-display-locale', () => ({
   useDisplayLocale: () => 'en-US',
   useDisplayLocaleSettled: () => true,
+  useDisplayLocaleFailed: () => false,
   useDateLocale: () => 'en-US',
 }))
 vi.mock('@/hooks/use-privacy-mode', () => ({
@@ -65,7 +68,8 @@ vi.mock('@/contexts/workspace-context', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/contexts/workspace-context')>()
   return { ...actual, useWorkspace: () => ({ current: { id: viewport.workspaceId }, canWrite: true, hasModule: () => true }) }
 })
-vi.mock('@/contexts/collection-filter-context', () => ({
+vi.mock('@/contexts/collection-filter-context', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/contexts/collection-filter-context')>(),
   useCollectionFilter: () => ({
     collections: [], activeCollectionId: null, activeCollection: null,
     setActiveCollectionId: () => {}, activeAccountIds: null, activeWalletIds: null,
@@ -115,12 +119,17 @@ beforeEach(() => {
   viewport.mobile = false
   viewport.workspaceId = 'ws-1'
   vi.setSystemTime(new Date('2026-10-20T12:00:00'))
+  api.rules.list.mockResolvedValue([])
+  api.transactions.transferPair.mockResolvedValue(null)
+  api.transactions.getTransferGrouping.mockResolvedValue(false)
+  api.transactions.saveTransferGrouping.mockResolvedValue(undefined)
   api.transactions.getTransferVisibility.mockResolvedValue('normal')
   api.transactions.saveTransferVisibility.mockResolvedValue(undefined)
   api.transactions.list.mockResolvedValue({ items: rows, total: rows.length, page: 1, limit: 50 })
   api.categories.list.mockResolvedValue([])
   api.categories.listIncludingHidden.mockResolvedValue([])
   api.categoryGroups.list.mockResolvedValue([])
+  api.categoryGroups.listIncludingHidden.mockResolvedValue([])
   api.accounts.list.mockResolvedValue([])
   api.recurring.list.mockResolvedValue([])
   api.payees.list.mockResolvedValue([])
@@ -268,14 +277,19 @@ describe('transfer visibility', () => {
   })
 
   it('uses the server filter on the first request and reveals transfers with one click', async () => {
+    api.transactions.getTransferGrouping.mockResolvedValue(true)
     api.transactions.getTransferVisibility.mockResolvedValue('hidden')
     const { user } = await renderPage()
     const show = await screen.findByRole('button', { name: 'Show transfers' })
     await waitFor(() => expect(api.transactions.list).toHaveBeenCalledTimes(1))
-    expect(api.transactions.list).toHaveBeenLastCalledWith(expect.objectContaining({ exclude_transfers: true }))
+    expect(api.transactions.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      exclude_transfers: true, collapse_transfers: undefined,
+    }))
+    expect(screen.getByRole('switch', { name: 'Collapse linked transfers' })).toBeDisabled()
     await user.click(show)
     await waitFor(() => expect(api.transactions.saveTransferVisibility).toHaveBeenCalledWith('ws-1', 'normal'))
     expect(api.transactions.list.mock.calls.at(-1)![0].exclude_transfers).toBeUndefined()
+    expect(api.transactions.list.mock.calls.at(-1)![0].collapse_transfers).toBe(true)
   })
 
   it('keeps a pending save scoped to the workspace where it started', async () => {
@@ -305,5 +319,65 @@ describe('transfer visibility', () => {
       type: undefined, exclude_transfers: true,
     })))
     expect(api.transactions.saveTransferVisibility).not.toHaveBeenCalled()
+  })
+})
+
+describe('collapsed transfer pairs', () => {
+  beforeEach(() => {
+    api.transactions.getTransferGrouping.mockResolvedValue(true)
+    api.transactions.getTransferVisibility.mockResolvedValue('dimmed')
+    api.transactions.list.mockResolvedValue({
+      items: [
+        { ...rows[1], account_id: 'acc-2', amount: 2, currency: 'USD', date: '2026-10-09' },
+        rows[0],
+        rows[2],
+      ],
+      total: 3, display_total: 2, pairs: [['tx-in', 'tx-out']], page: 1, limit: 50,
+    })
+  })
+
+  it.each([false, true])('expands and edits individual legs with mixed selection (mobile: %s)', async (mobile) => {
+    viewport.mobile = mobile
+    const { user } = await renderPage()
+    const summary = await screen.findByRole('button', { name: /Checking → Savings/ })
+    expect(summary).toHaveAttribute('aria-expanded', 'false')
+    expect(summary).toHaveClass('dimmed-transfer-text')
+    expect(summary.closest(mobile ? 'div' : 'tr')).toHaveClass('bg-muted/40')
+    expect(summary).toHaveTextContent('BRL')
+    expect(summary).toHaveTextContent('USD')
+    expect(summary).toHaveTextContent('10/8/2026 → 10/9/2026')
+    expect(screen.queryByText('Transfer out')).not.toBeInTheDocument()
+    expect(screen.getByText('Transfer plain')).toBeInTheDocument()
+    const checkbox = screen.getByRole('checkbox', { name: 'Select transfer from Checking to Savings' })
+    await user.click(checkbox)
+    expect(checkbox).toBeChecked()
+    if (mobile) {
+      await user.click(summary)
+    } else {
+      summary.focus()
+      await user.keyboard('{Enter}')
+    }
+    expect(summary).toHaveAttribute('aria-expanded', 'true')
+    const debit = screen.getByRole('checkbox', { name: 'Transfer out' })
+    expect(debit).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Transfer in' })).toBeChecked()
+    await user.click(debit)
+    expect(checkbox).toBePartiallyChecked()
+    await user.click(screen.getByText('Transfer in'))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('expands the pair containing a linked transaction', async () => {
+    await renderPage('/transactions?highlight=tx-out')
+    expect(await screen.findByText('Transfer out')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Checking → Savings/ })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('saves grouping independently of visibility', async () => {
+    const { user } = await renderPage()
+    await user.click(await screen.findByRole('switch', { name: 'Collapse linked transfers' }))
+    await waitFor(() => expect(api.transactions.saveTransferGrouping).toHaveBeenCalledWith('ws-1', false))
+    expect(api.transactions.saveTransferVisibility).not.toHaveBeenCalled()
+    expect(api.transactions.list.mock.calls.at(-1)![0].collapse_transfers).toBeUndefined()
   })
 })

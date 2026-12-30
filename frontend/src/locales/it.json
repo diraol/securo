@@ -1063,6 +1063,8 @@
     "typeIncome": "Entrata",
     "statusPending": "In sospeso",
     "statusPosted": "Registrata",
+    "collapseTransfers": "Raggruppa i trasferimenti collegati",
+    "selectTransferPair": "Seleziona il trasferimento da {{from}} a {{to}}",
     "transferVisibility": "Visibilità dei trasferimenti",
     "transferVisibilityFailed": "Impossibile caricare la preferenza. Sono visibili tutti i trasferimenti.",
     "transferNormal": "Normale",

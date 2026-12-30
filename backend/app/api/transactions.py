@@ -291,6 +291,11 @@ class PaginatedTransactions(BaseModel):
     summary: Optional[TransactionsSummary] = None
 
 
+class GroupedTransactions(PaginatedTransactions):
+    display_total: int
+    pairs: list[tuple[uuid.UUID, uuid.UUID]]
+
+
 class MarkAllReadResult(BaseModel):
     """How many rows the "mark all as read" action cleared (issue #636)."""
 
@@ -309,7 +314,7 @@ def _merge_id_filters(
     return ids or None
 
 
-@router.get("", response_model=PaginatedTransactions)
+@router.get("", response_model=GroupedTransactions | PaginatedTransactions)
 async def list_transactions(
     account_id: Optional[uuid.UUID] = Query(None),
     account_ids: Optional[List[uuid.UUID]] = Query(None),
@@ -336,6 +341,7 @@ async def list_transactions(
     ),
     include_running_balance: bool = Query(False, description="Fill running_balance per row (issue #1202): one account, `from` set, include_opening_balance, default order, and no filter beyond a credit card's statement window (`bill_id`/`unbilled_only`); null otherwise"),
     exclude_transfers: bool = Query(False),
+    collapse_transfers: bool = Query(False, description="Page by display rows, keeping both legs of each matching pair in items."),
     user_pnl_only: bool = Query(False, description="Return only rows that count toward dashboard/user income/expense totals"),
     workspace_only: bool = Query(False, description="Only rows of this workspace: drop the viewer's shares of group expenses that live in another workspace (queue views, #469)"),
     open_accounts_only: bool = Query(False, description="Drop rows of closed accounts, as the dashboard's categorize counter does (#2172)"),
@@ -358,6 +364,7 @@ async def list_transactions(
     session: AsyncSession = Depends(get_async_session),
 ):
     mode = accounting_mode or await get_credit_card_accounting_mode(session)
+    grouping = transaction_service.TransferGrouping() if collapse_transfers else None
     transactions, total, summary = await transaction_service.get_transactions(
         session, ctx.workspace.id, ctx.user_id,
         account_ids=_merge_id_filters(account_id, account_ids),
@@ -391,16 +398,47 @@ async def list_transactions(
         primary_currency=ctx.user.primary_currency,
         workspace_only=workspace_only,
         open_accounts_only=open_accounts_only,
+        grouping=grouping,
     )
     primary_currency = ctx.user.primary_currency
     items = await _read_all_in_viewer_currency(session, ctx, transactions)
     await _attach_invoice_links(session, ctx, items)
-    await _attach_transfer_counterparts(session, ctx.workspace.id, items)
+    if grouping is None:
+        await _attach_transfer_counterparts(session, ctx.workspace.id, items)
+    else:
+        # Only name counterparts from this page. The regular badge lookup
+        # intentionally crosses filters, which would disclose an excluded leg.
+        visible = {tx.id: tx for tx in transactions}
+        reads = {item.id: item for item in items}
+        pairs = []
+        for first, second in grouping.pairs:
+            if first not in visible or second not in visible:
+                continue
+            a, b = visible[first], visible[second]
+            if (
+                a.workspace_id != ctx.id or b.workspace_id != ctx.id
+                or a.transfer_pair_id is None or a.transfer_pair_id != b.transfer_pair_id
+                or a.account is None or b.account is None or a.account_id == b.account_id
+                or a.account.workspace_id != ctx.id or b.account.workspace_id != ctx.id
+                or {a.type, b.type} != {"credit", "debit"}
+                or reads[first].is_shared or reads[second].is_shared
+            ):
+                continue
+            for tx, other in ((a, b), (b, a)):
+                reads[tx.id].transfer_counterpart = TransactionTransferCounterpart(
+                    account_id=other.account.id, account_name=other.account.shown_name,
+                )
+            pairs.append((first, second))
     summary_out = (
         TransactionsSummary(**summary, currency=primary_currency)
         if summary is not None
         else None
     )
+    if grouping is not None:
+        return GroupedTransactions(
+            items=items, total=total, page=page, limit=limit, summary=summary_out,
+            display_total=grouping.display_total, pairs=pairs,
+        )
     return PaginatedTransactions(items=items, total=total, page=page, limit=limit, summary=summary_out)
 
 

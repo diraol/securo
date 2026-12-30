@@ -13,7 +13,7 @@ import { renderWithProviders } from '@/test/utils'
 import type { Transaction } from '@/types'
 
 const api = vi.hoisted(() => ({
-  transactions: { getTransferVisibility: async () => 'normal', list: vi.fn(), get: vi.fn(), update: vi.fn(), delete: vi.fn(), create: vi.fn(), bulkFlag: vi.fn(), markRead: vi.fn() },
+  transactions: { getTransferGrouping: async () => false, getTransferVisibility: async () => 'normal', list: vi.fn(), get: vi.fn(), update: vi.fn(), delete: vi.fn(), create: vi.fn(), bulkFlag: vi.fn(), markRead: vi.fn() },
   categories: { list: vi.fn(), listIncludingHidden: vi.fn() },
   categoryGroups: { list: vi.fn() },
   accounts: {

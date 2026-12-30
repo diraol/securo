@@ -2,7 +2,7 @@ import functools
 import re
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Iterable, Literal, Optional, ParamSpec, TypeVar, cast
@@ -506,6 +506,14 @@ async def _shared_lines_share(
     return out
 
 
+@dataclass
+class TransferGrouping:
+    """Opt-in display metadata. The list still contains both original legs."""
+
+    display_total: int = 0
+    pairs: list[tuple[uuid.UUID, uuid.UUID]] = field(default_factory=list)
+
+
 async def get_transactions(
     session: AsyncSession,
     workspace_id: uuid.UUID,
@@ -554,6 +562,7 @@ async def get_transactions(
     primary_currency: Optional[str] = None,
     workspace_only: bool = False,
     open_accounts_only: bool = False,
+    grouping: TransferGrouping | None = None,
 ) -> tuple[list[Transaction], int, Optional[dict]]:
     """List transactions for a workspace.
 
@@ -1440,7 +1449,12 @@ async def get_transactions(
         # stay in a sensible order (e.g. multiple txs with the same amount).
         # Flags without a reminder date come after the dated ones either way.
         order_keys.insert(0, (chosen_col, sort_dir == "asc", sort_by == "flag_due_date"))
-    if arms is None:
+    if grouping is not None:
+        query = _grouped_page(
+            workspace_id, arms or (base_query,), order_keys,
+            page, limit, load_options,
+        )
+    elif arms is None:
         query = base_query.order_by(*_ordered(order_keys))
         if not skip_pagination:
             query = query.offset((page - 1) * limit).limit(limit)
@@ -1467,7 +1481,18 @@ async def get_transactions(
         )
 
     result = await session.execute(query)
-    transactions = list(result.scalars().all())
+    if grouping is None:
+        transactions = list(result.scalars().all())
+    else:
+        transactions = []
+        legs = {}
+        for tx, display_total, pair_id in result:
+            grouping.display_total = display_total or 0
+            if tx is not None:
+                transactions.append(tx)
+                if pair_id is not None:
+                    legs.setdefault(pair_id, []).append(tx.id)
+        grouping.pairs = [(a, b) for a, b in legs.values()]
 
     # Batch-load attachment counts in a single query
     if transactions:
@@ -1698,6 +1723,74 @@ def _scope_as_union() -> bool:
     `tests/test_transactions_list_union_postgres.py` compares the union with.
     """
     return True
+
+
+def _grouped_page(
+    workspace_id, arms, order_keys, page, limit, load_options,
+):
+    """Rank matching IDs first. A pair occupies its first leg's position.
+
+    Keep the two legs adjacent even when the other would fall on a later page.
+    Only the final page loads full transactions and their relationships.
+    """
+    keys = [f"sort_{i}" for i in range(len(order_keys))]
+    scope = _union_of(
+        arms,
+        *(column.label(key) for (column, _, _), key in zip(order_keys, keys)),
+        case(
+            (and_(Transaction.workspace_id == workspace_id, Account.workspace_id == workspace_id),
+             Transaction.transfer_pair_id),
+        ).label("pair_id"),
+        Transaction.account_id,
+        Transaction.type,
+    ).subquery()
+    ordering = _ordered([(scope.c[key], *how) for key, (_, *how) in zip(keys, order_keys)])
+    ranked = select(
+        scope.c.id, scope.c.pair_id, scope.c.account_id, scope.c.type,
+        func.row_number().over(order_by=ordering).label("position"),
+    ).cte()
+    pairs = (
+        select(ranked.c.pair_id, func.min(ranked.c.position).label("first"))
+        .where(ranked.c.pair_id.is_not(None))
+        .group_by(ranked.c.pair_id)
+        .having(
+            func.count() == 2,
+            func.min(ranked.c.type) == "credit",
+            func.max(ranked.c.type) == "debit",
+            func.count(ranked.c.account_id.distinct()) == 2,
+        )
+        .cte()
+    )
+    # A third leg hidden by a filter still makes the link ambiguous. Check
+    # cardinality alone, without reading another transaction or its account.
+    valid = (
+        select(pairs.c.pair_id, pairs.c.first)
+        .join(Transaction, Transaction.transfer_pair_id == pairs.c.pair_id)
+        .where(Transaction.workspace_id == workspace_id)
+        .group_by(pairs.c.pair_id, pairs.c.first)
+        .having(func.count() == 2)
+        .cte()
+    )
+    first = func.coalesce(valid.c.first, ranked.c.position)
+    display = select(
+        ranked.c.id, ranked.c.position, valid.c.pair_id,
+        func.dense_rank().over(order_by=first).label("row_number"),
+    ).outerjoin(valid, valid.c.pair_id == ranked.c.pair_id).cte()
+    offset = (page - 1) * limit
+    page_rows = (
+        select(display)
+        .where(display.c.row_number > offset, display.c.row_number <= offset + limit)
+        .subquery()
+    )
+    # Keep the count available even for an empty page after a deletion.
+    count = select(func.max(display.c.row_number).label("total")).subquery()
+    return (
+        select(Transaction, count.c.total, page_rows.c.pair_id)
+        .select_from(count.outerjoin(page_rows, literal(True)))
+        .outerjoin(Transaction, Transaction.id == page_rows.c.id)
+        .options(*load_options)
+        .order_by(page_rows.c.row_number, page_rows.c.position)
+    )
 
 
 def _union_of(arms, *columns):

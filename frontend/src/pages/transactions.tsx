@@ -47,6 +47,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Switch } from '@/components/ui/switch'
+import { TransferPair } from '@/components/transfer-pair'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AlertTriangle, ArrowLeftRight, ArrowUp, ArrowDown, Check, CheckCheck, CircleDashed, Clock, Coins, HelpCircle, Info, Paperclip, Repeat, TagIcon, Trash2, Users, X, EyeClosed, ChartNoAxesColumn, Flag, SlidersHorizontal, Receipt, Undo2 } from 'lucide-react'
 import type { Transaction, Rule, InstallmentSeriesInput, TransactionApplyScope, TransactionEditPayload, ReconciliationSuggestion, ReimbursementFilter } from '@/types'
@@ -217,6 +219,7 @@ export default function TransactionsPage() {
   const [filterType, setFilterType] = useState<string>(searchParams.get('type') ?? '')
   const transfers = useTransferVisibility()
   const excludeTransfers = viewMode === 'list' && transfers.visibility === 'hidden' && filterType !== 'transfer'
+  const collapseTransfers = viewMode === 'list' && !excludeTransfers && transfers.grouping.value
   const dimTransfers = transfers.visibility === 'dimmed'
   const isDimmedTransfer = (tx: Transaction) => dimTransfers && !!tx.transfer_pair_id
   const [filterStatus, setFilterStatus] = useState<string>(searchParams.get('status') ?? '')
@@ -445,7 +448,7 @@ export default function TransactionsPage() {
     setSelectedIds(new Set())
     setLastSelectedId(null)
     setBulkCategory('')
-  }, [page, filterAccountIds, filterLinkedCardIds, filterCategoryIds, filterUncategorized, filterPayee, filterType, filterStatus, filterFlag, filterReimbursement, filterFrom, filterTo, filterMinAmount, filterMaxAmount, searchQuery, onlyUnread, excludeTransfers])
+  }, [page, filterAccountIds, filterLinkedCardIds, filterCategoryIds, filterUncategorized, filterPayee, filterType, filterStatus, filterFlag, filterReimbursement, filterFrom, filterTo, filterMinAmount, filterMaxAmount, searchQuery, onlyUnread, excludeTransfers, collapseTransfers, user?.id, currentWorkspace?.id])
 
   useEffect(() => {
     if (viewMode === 'calendar') {
@@ -464,27 +467,6 @@ export default function TransactionsPage() {
     setBulkCategory('')
   }, [selectedIds])
 
-  // Scroll to and flash a highlighted row after navigation (e.g. opened via
-  // the command palette). Re-runs whenever highlightId or the current data
-  // set changes so that when results finish loading we animate the row.
-  useEffect(() => {
-    if (!highlightId) return
-    const el = highlightedRowRef.current
-    if (!el) return
-    const raf = requestAnimationFrame(() => {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      el.classList.add('securo-highlight-flash')
-    })
-    const timer = setTimeout(() => {
-      el.classList.remove('securo-highlight-flash')
-    }, 2500)
-    return () => {
-      cancelAnimationFrame(raf)
-      clearTimeout(timer)
-      el.classList.remove('securo-highlight-flash')
-    }
-  }, [highlightId, searchQuery, filterPayee, filterCategoryIds, page])
-
   // Merge the global active-collection filter with the page's own account
   // filter (issue #105): an explicit on-page account selection wins; otherwise
   // scope to the active collection's accounts. null collection = all accounts.
@@ -498,7 +480,7 @@ export default function TransactionsPage() {
     && activeAccountIds !== null && activeAccountIds.length === 0
 
   const { data, isLoading, isFetching, isSuccess, isFetchedAfterMount, fetchStatus, refetch } = useQuery({
-    queryKey: ['transactions', page, limit, effectiveAccountIds, filterLinkedCardIds, filterCategoryIds, filterUncategorized, filterPayee, filterGroupId, filterType, filterStatus, filterUnpaid, filterFlag, filterReimbursement, filterFrom, filterTo, filterMinAmount, filterMaxAmount, hideIgnored, excludeTransfers, onlyUnread, searchQuery, tagFilters, isMobile ? 'date' : grid.sortBy, isMobile ? 'desc' : grid.sortDir, currentWorkspace?.id, user?.id],
+    queryKey: ['transactions', page, limit, effectiveAccountIds, filterLinkedCardIds, filterCategoryIds, filterUncategorized, filterPayee, filterGroupId, filterType, filterStatus, filterUnpaid, filterFlag, filterReimbursement, filterFrom, filterTo, filterMinAmount, filterMaxAmount, hideIgnored, excludeTransfers, collapseTransfers, onlyUnread, searchQuery, tagFilters, isMobile ? 'date' : grid.sortBy, isMobile ? 'desc' : grid.sortDir, currentWorkspace?.id, user?.id],
     enabled: !noAccounts && !transfers.loading,
     queryFn: () =>
       transactions.list({
@@ -520,6 +502,7 @@ export default function TransactionsPage() {
         q: searchQuery || undefined,
         tags: tagFilters.length > 0 ? tagFilters : undefined,
         exclude_transfers: excludeTransfers || undefined,
+        collapse_transfers: collapseTransfers || undefined,
         exclude_ignored: hideIgnored ? true : undefined,
         flagged: filterFlag === 'all' ? true : undefined,
         reimbursement: filterReimbursement || undefined,
@@ -541,6 +524,27 @@ export default function TransactionsPage() {
     select: (result) => result.total,
   })
 
+  // Scroll to and flash a highlighted row after navigation (e.g. opened via
+  // the command palette). Re-runs whenever highlightId or the current data
+  // set changes so that when results finish loading we animate the row.
+  useEffect(() => {
+    if (!highlightId) return
+    const el = highlightedRowRef.current
+    if (!el) return
+    const raf = requestAnimationFrame(() => {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      el.classList.add('securo-highlight-flash')
+    })
+    const timer = setTimeout(() => {
+      el.classList.remove('securo-highlight-flash')
+    }, 2500)
+    return () => {
+      cancelAnimationFrame(raf)
+      clearTimeout(timer)
+      el.classList.remove('securo-highlight-flash')
+    }
+  }, [highlightId, data?.items, searchQuery, filterPayee, filterCategoryIds, page])
+
   // A fresh page can hold fewer pages than the one being shown: clearing the
   // last rows of the review queue is the usual way it happens. Clamp only
   // against a successful answer that arrived for the page on screen. A cached
@@ -549,7 +553,7 @@ export default function TransactionsPage() {
   // (issue #636).
   useEffect(() => {
     if (!data || !isSuccess || fetchStatus !== 'idle') return
-    const lastPage = Math.max(1, Math.ceil(data.total / limit))
+    const lastPage = Math.max(1, Math.ceil((data.display_total ?? data.total) / limit))
     if (page <= lastPage) return
     if (!isFetchedAfterMount) {
       void refetch()
@@ -1045,12 +1049,30 @@ export default function TransactionsPage() {
   const filteredItems = useMemo(() => data?.items ?? [], [data?.items])
   const selectableItems = filteredItems.filter(tx => !tx.is_shared)
 
+  // Keep selection, range operations and bulk actions on the original IDs.
+  // Only the presentation groups the adjacent legs returned by the server.
+  const displayItems = useMemo(() => {
+    const pairs = new Map(data?.pairs)
+    const rows: { tx: Transaction; other?: Transaction }[] = []
+    for (let i = 0; i < filteredItems.length; i++) {
+      const tx = filteredItems[i]
+      const other = filteredItems[i + 1]
+      if (other && pairs.get(tx.id) === other.id) {
+        rows.push({ tx, other })
+        i++
+      } else {
+        rows.push({ tx })
+      }
+    }
+    return rows
+  }, [filteredItems, data?.pairs])
+
   // Group transactions by date for the mobile card view
   const groupedByDate = useMemo(() => {
-    const groups: { date: string; label: string; items: Transaction[] }[] = []
-    let current: { date: string; label: string; items: Transaction[] } | null = null
-    for (const tx of filteredItems) {
-      const reportingDate = listDate(tx)
+    const groups: { date: string; label: string; items: typeof displayItems }[] = []
+    let current: { date: string; label: string; items: typeof displayItems } | null = null
+    for (const item of displayItems) {
+      const reportingDate = listDate(item.tx)
       if (!current || current.date !== reportingDate) {
         current = {
           date: reportingDate,
@@ -1064,10 +1086,10 @@ export default function TransactionsPage() {
         }
         groups.push(current)
       }
-      current.items.push(tx)
+      current.items.push(item)
     }
     return groups
-  }, [filteredItems, dateLocale])
+  }, [displayItems, dateLocale])
 
   // Pre-resolve accounts into a Map for O(1) lookup in the mobile card view
   const accountById = useMemo(() => {
@@ -1079,6 +1101,36 @@ export default function TransactionsPage() {
   // list filtered to one open account that account is the one meant (#460).
   const filteredAccount = filterAccountIds.length === 1 ? accountById.get(filterAccountIds[0]) : undefined
   const newTransactionAccountId = filteredAccount && !filteredAccount.is_closed ? filteredAccount.id : undefined
+
+  const renderDisplayItem = (
+    { tx: first, other: second }: (typeof displayItems)[number],
+    renderLeg: (tx: Transaction) => React.ReactNode,
+  ) => second ? (
+    <TransferPair
+      key={first.id === highlightId || second.id === highlightId ? highlightId : first.transfer_pair_id}
+      first={first}
+      second={second}
+      mobile={isMobile}
+      columns={grid.visibleColumns.length}
+      dimmed={dimTransfers}
+      highlighted={first.id === highlightId || second.id === highlightId}
+      selected={selectedIds}
+      onSelect={canWrite && !first.is_shared && !second.is_shared ? (checked) => {
+        setSelectedIds((previous) => {
+          const next = new Set(previous)
+          for (const id of [first.id, second.id]) {
+            if (checked) next.add(id)
+            else next.delete(id)
+          }
+          return next
+        })
+        setLastSelectedId(null)
+      } : undefined}
+    >
+      {renderLeg(first)}
+      {renderLeg(second)}
+    </TransferPair>
+  ) : renderLeg(first)
 
   const toggleSelectAll = () => {
     if (!selectableItems.length) return
@@ -1138,7 +1190,7 @@ export default function TransactionsPage() {
       ? t('transactions.linkTransferInvalidPair')
       : undefined
 
-  const totalPages = data ? Math.ceil(data.total / limit) : 0
+  const totalPages = data ? Math.ceil((data.display_total ?? data.total) / limit) : 0
 
   const handleFocusTagInput = () => {
     setIsBulkBarPulsing(true)
@@ -2030,6 +2082,24 @@ export default function TransactionsPage() {
               <Button variant="outline" size="lg" onClick={() => void transfers.retry()}>{t('common.retry')}</Button>
             </>
           )}
+          {!transfers.grouping.failed && (
+            <label className="inline-flex min-h-11 items-center gap-2">
+              <Switch
+                checked={transfers.grouping.value}
+                disabled={excludeTransfers || transfers.loading || transfers.grouping.saving}
+                onCheckedChange={(value) => {
+                  transfers.grouping.save(value)
+                  setPage(1)
+                }}
+              />
+              {t('transactions.collapseTransfers')}
+            </label>
+          )}
+          {transfers.grouping.failed && (
+            <Button variant="outline" size="lg" onClick={() => void transfers.grouping.retry()}>
+              {t('transactions.collapseTransfers')} · {t('common.retry')}
+            </Button>
+          )}
           {excludeTransfers && (
             <Button variant="secondary" size="lg" disabled={transfers.saving} onClick={() => {
               transfers.save('normal')
@@ -2149,7 +2219,7 @@ export default function TransactionsPage() {
                     {group.label}
                   </span>
                 </div>
-                {group.items.map((tx) => (
+                {group.items.map((item) => renderDisplayItem(item, (tx) => (
                   <MobileTransactionRow
                     key={tx.id}
                     tx={tx}
@@ -2180,7 +2250,7 @@ export default function TransactionsPage() {
                       openTransaction(t, returnFocusTo)
                     }}
                   />
-                ))}
+                )))}
               </div>
             ))}
             {filteredItems.length === 0 && (
@@ -2210,7 +2280,7 @@ export default function TransactionsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredItems.map((tx) => (
+              {displayItems.map((item) => renderDisplayItem(item, (tx) => (
                 <ContextMenu key={`${tx.id}:${menuEpoch}`}>
                   <ContextMenuTrigger asChild disabled={!canWrite || tx.is_shared}>
                     <TableRow
@@ -2362,7 +2432,7 @@ export default function TransactionsPage() {
                     </ContextMenuContent>
                   </ContextMenuPortal>
                 </ContextMenu>
-              ))}
+              )))}
               {filteredItems.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={grid.visibleColumns.length + 1} className="text-center py-16 text-muted-foreground">
@@ -2458,7 +2528,7 @@ export default function TransactionsPage() {
       )}
 
       {/* Pagination */}
-      {viewMode === 'list' && data && data.total > 10 && (
+      {viewMode === 'list' && data && (data.display_total ?? data.total) > 10 && (
         <div className={`flex flex-col sm:flex-row items-center justify-between gap-4 py-4 ${selectedIds.size > 0 ? 'pb-20' : ''}`}>
           <div className="hidden sm:block w-32" />
           {totalPages > 1 ? (

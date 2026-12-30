@@ -1094,6 +1094,8 @@
     "typeIncome": "Příjem",
     "statusPending": "Čekající",
     "statusPosted": "Zaúčtovaná",
+    "collapseTransfers": "Sbalit propojené převody",
+    "selectTransferPair": "Vybrat převod z {{from}} na {{to}}",
     "transferVisibility": "Viditelnost převodů",
     "transferVisibilityFailed": "Předvolbu se nepodařilo načíst. Zobrazují se všechny převody.",
     "transferNormal": "Normální",

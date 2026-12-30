@@ -11,10 +11,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_async_session
 from app.core.workspace_context import WorkspaceContext, current_workspace
 from app.models.ui_layout import UiLayout
-from app.schemas.ui_layout import LayoutItem, LayoutsRead, LayoutWrite, Surface, TransferVisibility
+from app.schemas.ui_layout import LayoutItem, LayoutsRead, LayoutWrite, Surface, TransferGrouping, TransferVisibility
 
 router = APIRouter(prefix="/api/ui/layouts", tags=["ui"])
 TRANSFER_VISIBILITY = "transfer-visibility"
+TRANSFER_GROUPING = "transfer-grouping"
 
 
 def _mine(ctx: WorkspaceContext):
@@ -60,6 +61,27 @@ async def save_transfer_visibility(
     session: AsyncSession = Depends(get_async_session),
 ):
     await _save(ctx, session, TRANSFER_VISIBILITY, [{"id": body.visibility}])
+    return body
+
+
+@router.get("/transactions/transfer-grouping", response_model=TransferGrouping)
+async def get_transfer_grouping(
+    ctx: WorkspaceContext = Depends(current_workspace),
+    session: AsyncSession = Depends(get_async_session),
+):
+    row = (
+        await session.execute(select(UiLayout).where(_mine(ctx), UiLayout.surface == TRANSFER_GROUPING))
+    ).scalar_one_or_none()
+    return TransferGrouping(collapse=bool(row and row.items[0]["id"] == "collapsed"))
+
+
+@router.put("/transactions/transfer-grouping", response_model=TransferGrouping)
+async def save_transfer_grouping(
+    body: TransferGrouping,
+    ctx: WorkspaceContext = Depends(current_workspace),
+    session: AsyncSession = Depends(get_async_session),
+):
+    await _save(ctx, session, TRANSFER_GROUPING, [{"id": "collapsed" if body.collapse else "expanded"}])
     return body
 
 

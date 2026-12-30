@@ -1060,6 +1060,8 @@
     "typeIncome": "Bevétel",
     "statusPending": "Függőben",
     "statusPosted": "Könyvelt",
+    "collapseTransfers": "Kapcsolt átutalások összecsukása",
+    "selectTransferPair": "Átutalás kiválasztása innen: {{from}}, ide: {{to}}",
     "transferVisibility": "Átvezetések láthatósága",
     "transferVisibilityFailed": "A beállítás nem tölthető be. Minden átvezetés látható.",
     "transferNormal": "Normál",

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
 from app.models.bank_connection import BankConnection
+from app.models.category import Category
 from app.models.transaction import Transaction
 from app.models.user import User
 
@@ -1408,3 +1409,73 @@ async def test_get_transfer_pair_404_for_unknown_transaction(client: AsyncClient
         f"/api/transactions/{uuid.uuid4()}/transfer-pair", headers=auth_headers
     )
     assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("direction", ["asc", "desc"])
+async def test_grouped_transfer_pages(
+    client, auth_headers, session, test_user, test_workspace, test_account, usd_account, direction,
+):
+    pair = uuid.uuid4()
+    rows = []
+    for day, account, kind in [
+        (1, test_account, "debit"), (2, test_account, "credit"), (3, usd_account, "credit"),
+    ]:
+        rows.append(Transaction(
+            id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id,
+            account_id=account.id, description=f"Day {day}", type=kind, source="manual",
+            date=date(2026, 1, day), currency=account.currency, amount=Decimal(day),
+            transfer_pair_id=pair if day != 2 else None,
+        ))
+    category = Category(
+        id=uuid.uuid4(), user_id=test_user.id, workspace_id=test_workspace.id, name="Transfers",
+    )
+    rows[1].category_id = category.id
+    session.add(category)
+    session.add_all(rows)
+    await session.commit()
+    params = {"sort_by": "date", "sort_dir": direction, "limit": 1}
+
+    async def read(**filters):
+        response = await client.get("/api/transactions", headers=auth_headers, params={**params, **filters})
+        assert response.status_code == 200
+        return response.json()
+
+    ordinary = await read()
+    assert "display_total" not in ordinary and "pairs" not in ordinary
+    first = await read(collapse_transfers=True)
+    second = await read(collapse_transfers=True, page=2)
+    empty = await read(collapse_transfers=True, page=3)
+    for result in [first, second, empty]:
+        assert result["total"] == 3 and result["display_total"] == 2
+        assert result["summary"] == ordinary["summary"]
+    expected = [str(rows[0].id), str(rows[2].id)]
+    if direction == "desc":
+        expected.reverse()
+    assert first["pairs"] == [expected]
+    assert [item["id"] for item in first["items"]] == expected
+    assert {item["currency"] for item in first["items"]} == {"BRL", "USD"}
+    assert all(item["transfer_counterpart"] for item in first["items"])
+    assert second["pairs"] == [] and [item["id"] for item in second["items"]] == [str(rows[1].id)]
+    assert second["items"][0]["category"]["name"] == "Transfers"
+    assert second["items"][0]["transfer_pair_id"] is None
+    assert empty["items"] == []
+
+    for filters in [{"account_id": test_account.id}, {"to": "2026-01-02"}, {"type": "debit"}]:
+        single = await read(collapse_transfers=True, limit=10, **filters)
+        assert single["pairs"] == []
+        assert single["display_total"] == single["total"]
+        assert all(item["transfer_counterpart"] is None for item in single["items"])
+        assert usd_account.name not in str(single)
+    hidden = await read(collapse_transfers=True, exclude_transfers=True)
+    assert hidden["total"] == hidden["display_total"] == 1 and hidden["pairs"] == []
+
+    rows[1].transfer_pair_id = pair
+    await session.commit()
+    ambiguous = await read(collapse_transfers=True, limit=10)
+    assert ambiguous["display_total"] == 3 and ambiguous["pairs"] == []
+    rows[1].date = date(2026, 1, 4)
+    await session.commit()
+    filtered = await read(collapse_transfers=True, to="2026-01-03", limit=10)
+    assert filtered["display_total"] == 2
+    assert filtered["pairs"] == []

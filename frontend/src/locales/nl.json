@@ -1060,6 +1060,8 @@
     "typeIncome": "Inkomen",
     "statusPending": "In behandeling",
     "statusPosted": "Geplaatst",
+    "collapseTransfers": "Gekoppelde overboekingen samenvoegen",
+    "selectTransferPair": "Overboeking van {{from}} naar {{to}} selecteren",
     "transferVisibility": "Zichtbaarheid van overboekingen",
     "transferVisibilityFailed": "Je voorkeur kon niet worden geladen. Alle overboekingen worden weergegeven.",
     "transferNormal": "Normaal",

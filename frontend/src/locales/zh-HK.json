@@ -1060,6 +1060,8 @@
     "typeIncome": "收入",
     "statusPending": "待入帳",
     "statusPosted": "已入帳",
+    "collapseTransfers": "摺疊關聯轉賬",
+    "selectTransferPair": "選擇由 {{from}} 到 {{to}} 的轉賬",
     "transferVisibility": "轉賬顯示方式",
     "transferVisibilityFailed": "無法載入您的偏好設定。正在顯示所有轉賬。",
     "transferNormal": "正常",

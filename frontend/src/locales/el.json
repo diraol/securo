@@ -1406,6 +1406,8 @@
     "typeIncome": "Έσοδο",
     "statusPending": "Εκκρεμεί",
     "statusPosted": "Καταχωρήθηκε",
+    "collapseTransfers": "Σύμπτυξη συνδεδεμένων μεταφορών",
+    "selectTransferPair": "Επιλογή μεταφοράς από {{from}} προς {{to}}",
     "transferVisibility": "Ορατότητα μεταφορών",
     "transferVisibilityFailed": "Δεν ήταν δυνατή η φόρτωση της προτίμησης. Εμφανίζονται όλες οι μεταφορές.",
     "transferNormal": "Κανονική",

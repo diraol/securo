@@ -1075,6 +1075,8 @@
     "typeIncome": "Przychód",
     "statusPending": "Oczekująca",
     "statusPosted": "Zaksięgowana",
+    "collapseTransfers": "Zwiń powiązane przelewy",
+    "selectTransferPair": "Wybierz przelew z {{from}} do {{to}}",
     "transferVisibility": "Widoczność przelewów",
     "transferVisibilityFailed": "Nie udało się wczytać ustawienia. Wyświetlane są wszystkie przelewy.",
     "transferNormal": "Normalna",

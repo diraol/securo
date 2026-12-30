@@ -211,3 +211,33 @@ async def test_union_keeps_the_filters(stack, monkeypatch, row_security_on, filt
         new = await _read(session, monkeypatch, True, me, **kwargs)
     assert new == old
     assert old[1] > 0 and old[0]
+
+
+@pytest.mark.parametrize("row_security_on", [True, False], ids=["rls-on", "rls-off"])
+async def test_grouping_uses_visible_legs_only(stack, monkeypatch, row_security_on):  # noqa: F811
+    data = await _seed(stack)
+    monkeypatch.setattr(get_settings(), "row_security_enabled", row_security_on)
+    me, other = data["a"], data["b"]
+    pair = uuid.uuid4()
+    async with stack.owner() as session, session.begin():
+        for row in (me["rows"][0], me["rows"][8], other["rows"][1]):
+            stored = await session.get(Transaction, row.id)
+            stored.transfer_pair_id = pair
+
+    async with _session(stack, row_security_on, me["ws"], me["user"]) as session:
+        ordinary, total, summary = await _read(session, monkeypatch, True, me, sort_by="amount")
+        seen = []
+        pairs = []
+        for page in range(1, (total - 1) // PAGE + 2):
+            grouping = transaction_service.TransferGrouping()
+            ids, count, totals = await _read(
+                session, monkeypatch, True, me, page=page, sort_by="amount", grouping=grouping,
+            )
+            assert count == total and totals == summary and grouping.display_total == total - 1
+            seen.extend(ids)
+            pairs.extend(grouping.pairs)
+        assert pairs == [(me["rows"][8].id, me["rows"][0].id)]
+        assert len(seen) == len(set(seen)) == total
+        assert other["rows"][1].id in seen
+        assert set(seen).isdisjoint(row.id for row in data["c"]["rows"])
+        assert ordinary[0] == seen[0]

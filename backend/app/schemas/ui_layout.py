@@ -16,6 +16,11 @@ MAX_ITEMS = 40
 Span = Literal[4, 6, 8, 12]
 
 
+class TransferGrouping(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    collapse: bool = Field(strict=True)
+
+
 class TransferVisibility(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

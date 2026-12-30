@@ -1062,6 +1062,8 @@
     "typeIncome": "Receita",
     "statusPending": "Pendente",
     "statusPosted": "Lançada",
+    "collapseTransfers": "Agrupar transferências vinculadas",
+    "selectTransferPair": "Selecionar transferência de {{from}} para {{to}}",
     "transferVisibility": "Visibilidade das transferências",
     "transferVisibilityFailed": "Não foi possível carregar sua preferência. Todas as transferências estão visíveis.",
     "transferNormal": "Normal",

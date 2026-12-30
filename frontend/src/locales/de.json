@@ -1060,6 +1060,8 @@
     "typeIncome": "Einnahme",
     "statusPending": "Ausstehend",
     "statusPosted": "Gebucht",
+    "collapseTransfers": "Verknüpfte Umbuchungen zusammenfassen",
+    "selectTransferPair": "Umbuchung von {{from}} nach {{to}} auswählen",
     "transferVisibility": "Sichtbarkeit von Umbuchungen",
     "transferVisibilityFailed": "Die Einstellung konnte nicht geladen werden. Alle Umbuchungen werden angezeigt.",
     "transferNormal": "Normal",

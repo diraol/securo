@@ -273,6 +273,7 @@
   "GET /api/transactions/{transaction_id}/transfer-candidates": 401,
   "GET /api/transactions/{transaction_id}/transfer-pair": 401,
   "GET /api/ui/layouts": 401,
+  "GET /api/ui/layouts/transactions/transfer-grouping": 401,
   "GET /api/ui/layouts/transactions/transfer-visibility": 401,
   "GET /api/users/directory": 401,
   "GET /api/users/lookup": 401,
@@ -521,6 +522,7 @@
   "PUT /api/plugins/connections/{connection_id}/values": 404,
   "PUT /api/reconciliation/rules/{node}/order": 401,
   "PUT /api/transactions/{transaction_id}/reimbursements": 401,
+  "PUT /api/ui/layouts/transactions/transfer-grouping": 401,
   "PUT /api/ui/layouts/transactions/transfer-visibility": 401,
   "PUT /api/ui/layouts/{surface}": 401
  },
@@ -644,6 +646,7 @@
   "PUT /api/operator/quotas/{user_id}/excess-date": 404,
   "PUT /api/reconciliation/rules/{node}/order": 422,
   "PUT /api/transactions/{transaction_id}/reimbursements": 422,
+  "PUT /api/ui/layouts/transactions/transfer-grouping": 422,
   "PUT /api/ui/layouts/transactions/transfer-visibility": 422,
   "PUT /api/ui/layouts/{surface}": 422
  },
@@ -919,6 +922,7 @@
   "GET /api/transactions/{transaction_id}/transfer-candidates": 200,
   "GET /api/transactions/{transaction_id}/transfer-pair": 200,
   "GET /api/ui/layouts": 200,
+  "GET /api/ui/layouts/transactions/transfer-grouping": 200,
   "GET /api/ui/layouts/transactions/transfer-visibility": 200,
   "GET /api/users/directory": 200,
   "GET /api/users/lookup": 404,
@@ -1167,6 +1171,7 @@
   "PUT /api/plugins/connections/{connection_id}/values": 404,
   "PUT /api/reconciliation/rules/{node}/order": 400,
   "PUT /api/transactions/{transaction_id}/reimbursements": 200,
+  "PUT /api/ui/layouts/transactions/transfer-grouping": 200,
   "PUT /api/ui/layouts/transactions/transfer-visibility": 200,
   "PUT /api/ui/layouts/{surface}": 200
  },
@@ -1709,6 +1714,7 @@
   "PUT /api/plugins/connections/{connection_id}/values": 404,
   "PUT /api/reconciliation/rules/{node}/order": 403,
   "PUT /api/transactions/{transaction_id}/reimbursements": 403,
+  "PUT /api/ui/layouts/transactions/transfer-grouping": 200,
   "PUT /api/ui/layouts/transactions/transfer-visibility": 200,
   "PUT /api/ui/layouts/{surface}": 200
  }

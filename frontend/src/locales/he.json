@@ -1073,6 +1073,8 @@
     "typeIncome": "הכנסה",
     "statusPending": "ממתינה",
     "statusPosted": "נרשמה",
+    "collapseTransfers": "קיבוץ העברות מקושרות",
+    "selectTransferPair": "בחירת העברה מ־{{from}} אל {{to}}",
     "transferVisibility": "תצוגת העברות",
     "transferVisibilityFailed": "לא ניתן לטעון את ההעדפה. כל ההעברות מוצגות.",
     "transferNormal": "רגילה",

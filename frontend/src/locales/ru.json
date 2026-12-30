@@ -1070,6 +1070,8 @@
     "typeIncome": "Приход",
     "statusPending": "Ожидается",
     "statusPosted": "Проведена",
+    "collapseTransfers": "Свернуть связанные переводы",
+    "selectTransferPair": "Выбрать перевод со счёта {{from}} на счёт {{to}}",
     "transferVisibility": "Видимость переводов",
     "transferVisibilityFailed": "Не удалось загрузить настройку. Отображаются все переводы.",
     "transferNormal": "Обычная",

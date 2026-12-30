@@ -841,6 +841,13 @@ export type TransferVisibility = 'normal' | 'dimmed' | 'hidden'
 const transferVisibilityPath = '/ui/layouts/transactions/transfer-visibility'
 
 export const transactions = {
+  getTransferGrouping: async (workspaceId: string): Promise<boolean> => {
+    const { data } = await api.get('/ui/layouts/transactions/transfer-grouping', workspaceHeader(workspaceId))
+    return data.collapse
+  },
+  saveTransferGrouping: async (workspaceId: string, collapse: boolean): Promise<void> => {
+    await api.put('/ui/layouts/transactions/transfer-grouping', { collapse }, workspaceHeader(workspaceId))
+  },
   getTransferVisibility: async (workspaceId: string): Promise<TransferVisibility> => {
     const { data } = await api.get(transferVisibilityPath, workspaceHeader(workspaceId))
     return data.visibility
@@ -873,6 +880,7 @@ export const transactions = {
     include_opening_balance?: boolean
     include_running_balance?: boolean
     exclude_transfers?: boolean
+    collapse_transfers?: boolean
     user_pnl_only?: boolean
     exclude_ignored?: boolean
     exclude_hidden_from_dashboard?: boolean

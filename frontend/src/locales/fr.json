@@ -1063,6 +1063,8 @@
     "typeIncome": "Revenu",
     "statusPending": "En attente",
     "statusPosted": "Comptabilisée",
+    "collapseTransfers": "Regrouper les virements liés",
+    "selectTransferPair": "Sélectionner le virement de {{from}} vers {{to}}",
     "transferVisibility": "Visibilité des virements",
     "transferVisibilityFailed": "Impossible de charger votre préférence. Tous les virements sont affichés.",
     "transferNormal": "Normale",

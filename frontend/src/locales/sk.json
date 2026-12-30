@@ -1078,6 +1078,8 @@
     "typeIncome": "Príjem",
     "statusPending": "Čakajúca",
     "statusPosted": "Zaúčtovaná",
+    "collapseTransfers": "Zbaliť prepojené prevody",
+    "selectTransferPair": "Vybrať prevod z {{from}} na {{to}}",
     "transferVisibility": "Viditeľnosť prevodov",
     "transferVisibilityFailed": "Predvoľbu sa nepodarilo načítať. Zobrazujú sa všetky prevody.",
     "transferNormal": "Normálna",

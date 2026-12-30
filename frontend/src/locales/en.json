@@ -1060,6 +1060,8 @@
     "typeIncome": "Income",
     "statusPending": "Pending",
     "statusPosted": "Posted",
+    "collapseTransfers": "Collapse linked transfers",
+    "selectTransferPair": "Select transfer from {{from}} to {{to}}",
     "transferVisibility": "Transfer visibility",
     "transferVisibilityFailed": "Could not load your preference. Showing all transfers.",
     "transferNormal": "Normal",

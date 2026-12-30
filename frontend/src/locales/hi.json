@@ -1060,6 +1060,8 @@
     "typeIncome": "आय",
     "statusPending": "लंबित",
     "statusPosted": "पोस्ट किया गया",
+    "collapseTransfers": "जुड़े हुए ट्रांसफ़र समेटें",
+    "selectTransferPair": "{{from}} से {{to}} का ट्रांसफ़र चुनें",
     "transferVisibility": "अंतरण की दृश्यता",
     "transferVisibilityFailed": "आपकी प्राथमिकता लोड नहीं हो सकी। सभी अंतरण दिखाए जा रहे हैं।",
     "transferNormal": "सामान्य",

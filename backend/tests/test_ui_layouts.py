@@ -103,6 +103,8 @@ async def test_needs_a_session():
     """An access token never reaches someone's view settings."""
     assert required_scope("GET", "/api/ui/layouts") is None
     assert required_scope("PUT", "/api/ui/layouts/dashboard") is None
+    assert required_scope("GET", "/api/ui/layouts/transactions/transfer-grouping") is None
+    assert required_scope("PUT", "/api/ui/layouts/transactions/transfer-grouping") is None
 
 
 async def test_theme_is_kept_per_user(client: AsyncClient, auth_headers):
@@ -143,6 +145,7 @@ async def test_transfer_visibility_is_personal_and_per_workspace(
     client: AsyncClient, session: AsyncSession, auth_headers, viewer_auth_headers, test_user, test_workspace
 ):
     path = "/api/ui/layouts/transactions/transfer-visibility"
+    grouping = "/api/ui/layouts/transactions/transfer-grouping"
     headers = _in(test_workspace, auth_headers)
     other = Workspace(id=uuid.uuid4(), name="Other", kind="personal", created_by_user_id=test_user.id)
     session.add(other)
@@ -151,7 +154,14 @@ async def test_transfer_visibility_is_personal_and_per_workspace(
     await session.commit()
 
     assert (await client.get(path, headers=headers)).json() == {"visibility": "normal"}
+    assert (await client.get(grouping, headers=headers)).json() == {"collapse": False}
+    assert (await client.put(grouping, headers=headers, json={"collapse": True})).status_code == 200
     assert (await client.put(path, headers=headers, json={"visibility": "hidden"})).status_code == 200
+    assert (await client.get(grouping, headers=headers)).json() == {"collapse": True}
+    assert (await client.get(grouping, headers=viewer_auth_headers)).json() == {"collapse": False}
+    assert (await client.get(grouping, headers=_in(other, auth_headers))).json() == {"collapse": False}
+    assert (await client.put(grouping, headers=viewer_auth_headers, json={"collapse": True})).status_code == 200
+    assert (await client.put(grouping, headers=headers, json={"collapse": "true"})).status_code == 422
     assert (await client.put(path, headers=viewer_auth_headers, json={"visibility": "dimmed"})).status_code == 200
     assert (await client.get(path, headers=viewer_auth_headers)).json() == {"visibility": "dimmed"}
     assert (await client.get(path, headers=_in(other, auth_headers))).json() == {"visibility": "normal"}

@@ -18,7 +18,7 @@ import type { Transaction } from '@/types'
 
 const api = vi.hoisted(() => ({
   transactions: {
-    getTransferVisibility: async () => 'normal',
+    getTransferGrouping: async () => false, getTransferVisibility: async () => 'normal',
     list: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
