@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import and_, select
+from sqlalchemy import and_, false, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_clock import app_today
@@ -32,6 +32,7 @@ from app.schemas.statement_checkpoint import (
 class Ledger:
     currency: str
     provisional: bool
+    opening_unset: bool
     snapshot: Decimal | None
     movements: list[Movement]
     # Pending recurring placeholders are absent from the provider's balance.
@@ -41,6 +42,8 @@ class Ledger:
         return [row for row in self.movements if row.booked_on <= cutoff and row.status == "posted"]
 
     def balance(self, cutoff: date) -> Decimal | None:
+        if self.opening_unset:
+            return None
         if any(row.status == "unconverted" and row.booked_on <= cutoff for row in self.movements):
             return None
         return sum((row.amount for row in self.booked(cutoff) if row.amount is not None), Decimal("0.00"))
@@ -65,9 +68,12 @@ async def _ledger(session: AsyncSession, workspace_id: uuid.UUID, account_id: uu
     # One statement gives a consistent snapshot of the account, its rows and
     # their categories even at PostgreSQL READ COMMITTED. Keep NULL conversions
     # visible here, where an incomplete sum cannot establish a match.
+    # The statement-opening feature tracks omitted amounts separately.
+    # Without that column, accounts follow the existing zero default.
+    opening_unset = getattr(Account, "opening_unset", false())
     rows = (await session.execute(
         select(
-            Account.type, Account.currency, Account.connection_id, Account.balance,
+            Account.type, Account.currency, Account.connection_id, Account.balance, opening_unset,
             select(AccountConnectionLink.id).where(
                 AccountConnectionLink.account_id == Account.id,
                 AccountConnectionLink.workspace_id == workspace_id,
@@ -90,11 +96,11 @@ async def _ledger(session: AsyncSession, workspace_id: uuid.UUID, account_id: uu
     )).all()
     if not rows:
         raise HTTPException(404, "Account not found")
-    kind, currency, connection, snapshot, linked = rows[0][:5]
+    kind, currency, connection, snapshot, missing, linked = rows[0][:6]
     if kind not in {"checking", "savings"}:
         raise HTTPException(422, "Only checking and savings accounts support statement checkpoints")
-    ledger = Ledger(currency.upper(), bool(connection or linked), snapshot if connection else None, [], set())
-    for _, _, _, _, _, tx_id, day, source, direction, amount, code, converted, status, ignored, category_ignored in rows:
+    ledger = Ledger(currency.upper(), bool(connection or linked), missing, snapshot if connection else None, [], set())
+    for _, _, _, _, _, _, tx_id, day, source, direction, amount, code, converted, status, ignored, category_ignored in rows:
         if tx_id is None:
             continue
         value = amount if code.upper() == ledger.currency else converted

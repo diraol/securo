@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, true
 
 from app.core.app_clock import app_today
 from app.models.account import Account
@@ -105,6 +105,31 @@ async def test_bad_dates_and_amounts(client, auth_headers, ledger):
             headers=auth_headers, params={**STATEMENT, **changes},
         )
         assert result.status_code == 422
+
+
+async def test_omitted_opening_cannot_confirm_zero(client, auth_headers, monkeypatch):
+    response = await client.post("/api/accounts", headers=auth_headers, json={
+        "name": "Checking", "type": "checking", "currency": "EUR", "balance": "0.00",
+    })
+    assert response.status_code == 201, response.text
+    url = f"/api/statement-checkpoints/{response.json()['id']}/preview"
+    params = {"cutoff": CUTOFF.isoformat(), "closing": "0.00"}
+    known = await client.get(url, headers=auth_headers, params=params)
+    assert known.json()["booked"] == known.json()["difference"] == "0.00"
+    assert known.json()["preview"]
+
+    # Simulate the statement-opening feature's flag on the standalone branch.
+    if hasattr(Account, "opening_unset"):
+        response = await client.post("/api/accounts", headers=auth_headers, json={
+            "name": "Missing", "type": "checking", "currency": "EUR",
+        })
+        assert response.status_code == 201, response.text
+        url = f"/api/statement-checkpoints/{response.json()['id']}/preview"
+    else:
+        monkeypatch.setattr(Account, "opening_unset", true(), raising=False)
+    unknown = await client.get(url, headers=auth_headers, params=params)
+    assert unknown.status_code == 200, unknown.text
+    assert unknown.json()["booked"] is unknown.json()["difference"] is unknown.json()["preview"] is None
 
 
 async def test_stale_review_and_offsetting_corrections(client, auth_headers, session, ledger):
