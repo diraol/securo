@@ -7,6 +7,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy import select
 
+from app.core.database import Base
 from app.models.account import Account
 from app.models.import_log import ImportLog
 from app.models.transaction import Transaction
@@ -223,6 +224,34 @@ async def test_attachment_blocks_undo_before_any_deletion(client, auth_headers, 
     assert (await client.delete(f"/api/import-logs/{log_id}", headers=auth_headers)).status_code == 409
     assert await session.scalar(select(TransactionAttachment.id))
     assert len((await session.scalars(select(Transaction))).all()) == 2
+
+
+@pytest.mark.parametrize("fields", [{"balance_date": "2025-12-31"}, {"balance": None}])
+async def test_edit_without_amount_preserves_omitted_opening(client, auth_headers, fields):
+    account_id = await account(client, auth_headers)
+    response = await client.patch(f"/api/accounts/{account_id}", headers=auth_headers, json=fields)
+    assert response.status_code == 200, response.text
+    review, _ = await preview(client, auth_headers, account_id)
+    assert review["token"]
+
+
+@pytest.mark.skipif("statement_checkpoints" not in Base.metadata.tables, reason="Requires statement checkpoints")
+async def test_reviewed_opening_blocks_undo(client, auth_headers, session):
+    account_id = await account(client, auth_headers)
+    _, data = await preview(client, auth_headers, account_id)
+    response = await client.post("/api/transactions/import", headers=auth_headers, json=data)
+    assert response.status_code == 201, response.text
+    log_id = response.json()["import_log_id"]
+
+    url = f"/api/statement-checkpoints/{account_id}"
+    statement = {"cutoff": "2026-01-31", "closing": "170.00"}
+    review = await client.get(f"{url}/preview", headers=auth_headers, params=statement)
+    assert review.status_code == 200, review.text
+    response = await client.post(url, headers=auth_headers, json={**statement, "preview": review.json()["preview"]})
+    assert response.status_code == 201, response.text
+    assert (await client.delete(f"/api/import-logs/{log_id}", headers=auth_headers)).status_code == 409
+    assert len((await session.scalars(select(Transaction))).all()) == 2
+    assert (await session.get(Account, UUID(account_id))).balance == Decimal("200.00")
 
 
 async def test_account_change_invalidates_token(client, auth_headers, session):

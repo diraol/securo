@@ -46,6 +46,17 @@ async def _undo_opening(session: AsyncSession, workspace_id: uuid.UUID, log: Imp
     ).limit(1)):
         raise UnsafeUndo
     ids = [row.id for row in rows]
+    # Checkpoint confirmations take the same account lock. Their evidence
+    # stores transaction IDs in JSON, outside the foreign key scan below.
+    checkpoints = Base.metadata.tables.get("statement_checkpoints")
+    if checkpoints is not None:
+        reviewed_ids = {str(tx_id) for tx_id in ids}
+        snapshots = await session.scalars(select(checkpoints.c.evidence).where(
+            checkpoints.c.workspace_id == workspace_id,
+            checkpoints.c.account_id == account.id,
+        ))
+        if any(item["transaction_id"] in reviewed_ids for snapshot in snapshots for item in snapshot):
+            raise UnsafeUndo
     # A cascade can erase attachments, allocations or splits. Refuse any
     # referencing row, including new dependencies introduced by later models.
     for table in Base.metadata.tables.values():

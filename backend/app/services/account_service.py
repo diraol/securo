@@ -1092,7 +1092,9 @@ async def update_account(
 
     update_data = data.model_dump(exclude_unset=True)
     balance_date = update_data.pop("balance_date", None)
-    if "balance" in update_data or balance_date:
+    if update_data.get("balance") is None:
+        update_data.pop("balance", None)
+    else:
         account.opening_unset = False
     new_type = update_data.get("type", account.type)
     if account.type == "loan" and new_type != "loan" and await _has_mortgage_allocations(session, account):
