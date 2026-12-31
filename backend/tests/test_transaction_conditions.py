@@ -189,11 +189,22 @@ async def test_installment_totals(client, auth_headers, session, test_account, t
 
 async def test_undo_metadata_changes_validator(client, auth_headers, test_transactions, monkeypatch):
     path = f"/api/transactions/{test_transactions[0].id}"
+    original = transaction_service.get_transaction
+    undo = {}
+
+    async def with_undo(*args, **kwargs):
+        tx = await original(*args, **kwargs)
+        if tx is not None:
+            # Supply the optional fields without changing the mapped class.
+            tx.__dict__.update(undo)
+        return tx
+
+    monkeypatch.setattr(transaction_service, "get_transaction", with_undo)
     before = await client.get(path, headers=auth_headers)
     assert before.status_code == 200
     for field in ("pair", "previous", "assigned"):
         name = f"transfer_category_{field}_id"
-        monkeypatch.setattr(Transaction, name, uuid.uuid4(), raising=False)
+        undo[name] = uuid.uuid4()
         after = await client.get(path, headers=auth_headers)
         assert after.content == before.content
         assert after.headers["etag"] != before.headers["etag"]
