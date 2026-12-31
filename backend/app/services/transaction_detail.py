@@ -171,6 +171,13 @@ async def render(
     item = await read_in_viewer_currency(session, ctx, tx)
     body = item.model_dump_json().encode()
     digest = sha256(f"{generation}:{ctx.user.primary_currency}:".encode() + body)
+    # Explicitly choosing the displayed category can change what unlink
+    # restores without changing any visible field. Invalidate the old tag.
+    pair = getattr(tx, "transfer_category_pair_id", None)
+    if pair is not None:
+        previous = getattr(tx, "transfer_category_previous_id", None)
+        assigned = getattr(tx, "transfer_category_assigned_id", None)
+        digest.update(f":undo:{pair}:{previous}:{assigned}".encode())
     return Detail(body, f'"{digest.hexdigest()}"')
 
 

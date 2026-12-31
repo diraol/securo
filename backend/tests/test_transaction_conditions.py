@@ -185,3 +185,16 @@ async def test_installment_totals(client, auth_headers, session, test_account, t
     peer = await client.get(f"/api/transactions/{second.id}", headers=auth_headers)
     assert peer.json()["installment_total_amount"] == 200
     assert peer.json()["notes"] is None
+
+
+async def test_undo_metadata_changes_validator(client, auth_headers, test_transactions, monkeypatch):
+    path = f"/api/transactions/{test_transactions[0].id}"
+    before = await client.get(path, headers=auth_headers)
+    assert before.status_code == 200
+    for field in ("pair", "previous", "assigned"):
+        name = f"transfer_category_{field}_id"
+        monkeypatch.setattr(Transaction, name, uuid.uuid4(), raising=False)
+        after = await client.get(path, headers=auth_headers)
+        assert after.content == before.content
+        assert after.headers["etag"] != before.headers["etag"]
+        before = after
