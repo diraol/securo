@@ -362,7 +362,8 @@ async def _link_pair(
             await transfer_category_service.link_pair(
                 session, workspace_id, pair_id, (first, second), refresh_categories=True
             )
-    except _PairTaken:
+    except (_PairTaken, transfer_category_service.TransferCategoryBusy):
+        # Leave a busy category to the same review path as a contested leg.
         return None
     # The write did not go through the unit of work, so tell the objects
     # what the database now holds. The create response reads it back.

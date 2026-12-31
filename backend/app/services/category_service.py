@@ -767,8 +767,9 @@ async def delete_category(
     """
     # Serialize with workspace settings before locking the category. A new
     # policy cannot point at this id between clearing the setting and deletion.
+    # FOR NO KEY UPDATE allows FK checks by transactions already holding legs.
     await session.execute(
-        select(Workspace.id).where(Workspace.id == workspace_id).with_for_update()
+        select(Workspace.id).where(Workspace.id == workspace_id).with_for_update(key_share=True)
     )
     category = await get_category(session, category_id, workspace_id)
     if not category:

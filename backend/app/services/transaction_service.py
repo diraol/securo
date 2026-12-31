@@ -3237,6 +3237,10 @@ async def preview_transfer_cascade(
     if paired_tx.source == "sync":
         fields.discard("date")
     cascades = {f for f in fields if update_data[f] != getattr(paired_tx, f)}
+    # Explicitly choosing the assigned category also clears the peer's
+    # saved category for unlink, even when its visible value stays the same.
+    if "category_id" in fields and paired_tx.transfer_category_pair_id is not None:
+        cascades.add("category_id")
 
     amount = update_data.get("amount")
     # An equal amount on a synced row is dropped before the save cascades it.

@@ -3,7 +3,8 @@ import uuid
 from collections.abc import Sequence
 from typing import cast
 
-from sqlalchemy import or_, select
+from fastapi import HTTPException
+from sqlalchemy import Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.category import Category
@@ -11,6 +12,21 @@ from app.models.category_group import CategoryGroup
 from app.models.transaction import Transaction
 from app.models.workspace import Workspace
 from app.schemas.transaction import TransactionType, TransferUnlinkPreview
+
+
+class TransferCategoryBusy(HTTPException):
+    def __init__(self) -> None:
+        super().__init__(409, "The transfer category is busy. Try again in a moment.")
+
+
+async def _lock_category(session: AsyncSession, query: Select[tuple[uuid.UUID]]) -> uuid.UUID | None:
+    # A merge locks categories before updating transactions. We already
+    # hold the legs, so waiting here could deadlock. Distinguish a busy
+    # category from one that was deleted or is no longer eligible.
+    category_id = await session.scalar(query.with_for_update(of=Category, read=True, skip_locked=True))
+    if category_id is None and await session.scalar(query) is not None:
+        raise TransferCategoryBusy()
+    return category_id
 
 
 def _eligible_category(workspace_id: uuid.UUID):
@@ -55,13 +71,17 @@ async def link_pair(
     refresh_categories: bool = False,
 ) -> None:
     """Finish a validated link under the caller's locks, before its commit."""
-    for leg in legs:
-        leg.transfer_pair_id = pair_id
     policy = await session.execute(
         select(Workspace.transfer_category_mode, Workspace.transfer_category_id)
         .where(Workspace.id == workspace_id)
     )
     mode, target = policy.one()
+    if mode != "disabled" and target is not None:
+        target = await _lock_category(
+            session, _eligible_category(workspace_id).where(Category.id == target)
+        )
+    for leg in legs:
+        leg.transfer_pair_id = pair_id
     if mode == "disabled" or target is None:
         return
     if refresh_categories:
@@ -69,11 +89,6 @@ async def link_pair(
         # category when recording the history of a winning claim.
         for leg in legs:
             await session.refresh(leg, ["category_id", "has_category_lines"])
-    if not await session.scalar(
-        _eligible_category(workspace_id).where(Category.id == target)
-        .with_for_update(of=Category, read=True)
-    ):
-        return
     existing_ids = {leg.category_id for leg in legs if leg.category_id is not None}
     ignored = set()
     if existing_ids and mode == "always":
@@ -130,9 +145,7 @@ async def unlink_plan(
                 previous = select(Category.id).where(
                     Category.workspace_id == workspace_id, Category.id == category_id
                 )
-                if lock:
-                    previous = previous.with_for_update(read=True)
-                category_id = await session.scalar(previous)
+                category_id = await _lock_category(session, previous) if lock else await session.scalar(previous)
         preview = TransferUnlinkPreview(
             transaction_id=leg.id,
             type=cast(TransactionType, leg.type),
